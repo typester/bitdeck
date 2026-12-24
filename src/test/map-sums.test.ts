@@ -234,6 +234,13 @@ describe("what was chosen", async () => {
     expect(JSON.parse(kept.get("map:v1")!).picks).toHaveLength(3);
   });
 
+  it("is kept alone, apart from what nobody ever changed", () => {
+    kept.clear();
+    s.change({ grid: false });
+    s.toggle("a");
+    expect(Object.keys(JSON.parse(kept.get("map:v1")!))).toEqual(["grid", "picks"]);
+  });
+
   it("lets go of one followed who is no longer tracked, and tracks nobody twice", () => {
     const person = { id: "9", identity: "0x9", name: "Edda" };
     s.track(person);

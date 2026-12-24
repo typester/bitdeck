@@ -62,7 +62,7 @@ export const START: MapSettings = {
   picks: [],
   tracked: [],
   seen: {},
-  others: { shown: false, colour: "#f5f5f5" },
+  others: { shown: true, colour: "#f5f5f5" },
   me: "#5865e0",
   places: ["claim", "dungeon", "temple", "ruins", "event", "tree"],
   stones: true,
@@ -70,7 +70,7 @@ export const START: MapSettings = {
   paving: true,
   grid: true,
   wind: false,
-  size: 1,
+  size: 1.25,
   resourcesBy: "tiers",
 };
 
@@ -96,15 +96,13 @@ function keep(key: string, value: unknown) {
 const read = (): MapSettings => ({ ...START, ...saved<MapSettings>(KEY) });
 export const settings = new Watched<MapSettings>(read());
 
-/** Whether anything was ever chosen here. */
-export const chosenBefore = (): boolean => saved(KEY) !== null;
-
 // Two windows show the same.
 if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.key === KEY && settings.set(read()));
 
+/** Only what was ever changed is kept, so that the rest is as it is for everybody new. */
 export function change(over: Partial<MapSettings>) {
   settings.set({ ...settings.get(), ...over });
-  keep(KEY, settings.get());
+  keep(KEY, { ...saved<MapSettings>(KEY), ...over });
 }
 
 export const lastCamera = (): Camera | null => {
