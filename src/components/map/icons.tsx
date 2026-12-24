@@ -1,0 +1,38 @@
+import { cn } from "#lib/utils.ts";
+import { BADGES, type Badge } from "#map/badges.ts";
+import type { Hit } from "#map/hits.ts";
+import { INK, type Shape } from "#map/look.ts";
+
+/** A mark as the map draws it: in the circle that fills the picture. */
+export function Mark({ shape, colour, size = 16, className }: { shape: Shape; colour: string; size?: number; className?: string }) {
+  const [r, half] = [7.6, 7.6 * Math.SQRT1_2];
+  return (
+    <svg viewBox="-9 -9 18 18" width={size} height={size} aria-hidden="true" className={cn("flex-none", className)} stroke={INK} strokeWidth={1.8} strokeLinejoin="round" fill={colour}>
+      {shape === "circle" ? <circle r={r} /> : null}
+      {shape === "square" ? <rect x={-half} y={-half} width={2 * half} height={2 * half} /> : null}
+      {shape === "triangle" ? <path d={`M0 ${-r}L${r * 0.866} ${r / 2}H${-r * 0.866}Z`} /> : null}
+      {shape === "diamond" ? <path d={`M0 ${-r}L${r} 0L0 ${r}L${-r} 0Z`} /> : null}
+    </svg>
+  );
+}
+
+export function BadgeIcon({ badge, size = 18 }: { badge: Badge; size?: number }) {
+  const { name, colour, glyph, box, ink = "#ffffff" } = BADGES[badge];
+  const s = (18 * 0.62) / (box ?? 960);
+  return (
+    <svg viewBox="-9 -9 18 18" width={size} height={size} role="img" aria-label={name} className="flex-none">
+      <circle r={9} fill={INK} />
+      <circle r={8} fill={colour} />
+      <path d={glyph} fill={ink} transform={`scale(${s}) translate(${box ? "-12 -12" : "-480 480"})`} />
+    </svg>
+  );
+}
+
+export function HitIcon({ icon }: { icon: Hit["icon"] }) {
+  if ("badge" in icon) return <BadgeIcon badge={icon.badge} />;
+  return (
+    <span className="grid size-[18px] flex-none place-items-center">
+      <Mark {...icon} size={14} />
+    </span>
+  );
+}

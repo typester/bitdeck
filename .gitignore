@@ -1,0 +1,12 @@
+node_modules
+dist
+target
+*.local
+.DS_Store
+.wrangler
+# Read from the relays by scripts/world.ts, or fetched by scripts/files.ts.
+/public/map/
+/public/sea/
+# Built from crates/sail by scripts/sail.ts.
+/src/sail/sail.wasm
+/ground.tar

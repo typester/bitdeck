@@ -1,0 +1,222 @@
+// The voyage planned: where to, from where, in what, and the way there, kept up as the character moves.
+
+import { Watched } from "#lib/watched.ts";
+import { me } from "#me.ts";
+import type { Place, PlannerAsk, PlannerTold, Way } from "./messages.ts";
+import { readBoats, readSailor, type BoatKind, type Sailor } from "./sailor.ts";
+import PlannerWorker from "./worker.ts?worker";
+
+export interface End {
+  e: number;
+  n: number;
+  name: string;
+}
+
+export interface Voyage {
+  to: End;
+  /** Null: from wherever the character is. */
+  from: End | null;
+  /** Null while it is worked out, "none" where there is none. */
+  way: Way | "none" | null;
+}
+
+interface Chosen {
+  /** The boat's kind; null for the best the character has. */
+  boat: number | null;
+  /** For who has no character here. */
+  level: number;
+}
+
+const [KEY, VOYAGE_KEY] = ["sail:v1", "sail:voyage:v1"];
+const START: Chosen = { boat: null, level: 50 };
+/** For who has none: the boat most sail far in. */
+const USUAL = "Clipper (I)";
+/** Between two words of where the boat is. */
+const EVERY_MS = 900;
+const AGAIN_MS = 15_000;
+
+function read(): Chosen {
+  try {
+    return { ...START, ...(JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Chosen> | null) };
+  } catch {
+    return START;
+  }
+}
+
+function keep(key: string, value: unknown) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Not kept: it lasts until the page closes.
+  }
+}
+
+/** The voyage this browser was last on, so that a page opened again goes on with it. */
+function underWay(): Voyage | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(VOYAGE_KEY) ?? "null") as Partial<Voyage> | null;
+    const end = (x: unknown): x is End => !!x && [(x as End).e, (x as End).n].every(Number.isFinite) && typeof (x as End).name === "string";
+    return v && end(v.to) && (v.from === null || end(v.from)) ? { to: v.to, from: v.from, way: null } : null;
+  } catch {
+    return null;
+  }
+}
+
+class Sailing {
+  readonly voyage = new Watched<Voyage | null>(underWay());
+  /** The next click on the map is where a voyage starts. */
+  readonly picking = new Watched(false);
+  readonly boats = new Watched<BoatKind[]>([]);
+  readonly sailor = new Watched<Sailor | null>(null);
+  readonly chosen = new Watched<Chosen>(read());
+  private worker: Worker | null = null;
+  private id = 0;
+  private at: Place | null = null;
+  private region: number | null = null;
+  private told = 0;
+  private telling: ReturnType<typeof setTimeout> | undefined;
+  private readonly winds = new Map<number, (degrees: Float32Array) => void>();
+  private asked = 0;
+
+  constructor() {
+    me.subscribe(() => {
+      this.sailor.set(null);
+      this.region = null;
+      const v = this.voyage.get();
+      if (v && !v.from) this.start(v);
+    });
+    const v = this.voyage.get();
+    if (v?.from) this.start(v);
+  }
+
+  /** The boat a voyage is reckoned for: the one chosen, the one sat in, or the best there is. */
+  boatOf(all: BoatKind[], sailor: Sailor | null, { boat, level }: Chosen): { kind: BoatKind; level: number; boost: number } | null {
+    const own = all.filter((b) => sailor?.has.includes(b.id));
+    const kind = all.find((b) => b.id === boat) ?? all.find((b) => b.id === sailor?.aboard) ?? own.at(-1) ?? all.find((b) => b.name === USUAL);
+    return kind ? { kind, level: sailor?.level ?? level, boost: sailor?.boost ?? 1 } : null;
+  }
+
+  sailTo(to: End) {
+    this.start({ to, from: this.voyage.get()?.from ?? null, way: null });
+  }
+
+  sailFrom(from: End | null) {
+    this.picking.set(false);
+    const v = this.voyage.get();
+    if (v) this.start({ ...v, from, way: null });
+  }
+
+  choose(over: Partial<Chosen>) {
+    this.chosen.set({ ...this.chosen.get(), ...over });
+    keep(KEY, this.chosen.get());
+    const v = this.voyage.get();
+    if (v) this.start({ ...v, way: null });
+  }
+
+  end() {
+    this.id += 1;
+    this.picking.set(false);
+    this.voyage.set(null);
+    keep(VOYAGE_KEY, null);
+  }
+
+  /** Where the character is, as the map hears of it. */
+  here(at: Place | null, region: number | null) {
+    const first = !this.at;
+    this.at = at;
+    if (region !== null && region !== this.region) {
+      this.region = region;
+      void this.readSailor();
+    }
+    const v = this.voyage.get();
+    if (!v || v.from || !at) return;
+    if (first || !v.way) return this.start(v);
+    // Where it stops is told too, however soon after the last word.
+    this.telling ??= setTimeout(() => this.tellPlace(), Math.max(0, this.told + EVERY_MS - Date.now()));
+  }
+
+  private tellPlace() {
+    this.telling = undefined;
+    const v = this.voyage.get();
+    if (!v?.way || v.way === "none" || v.from || !this.at) return;
+    this.told = Date.now();
+    this.ask({ type: "at", id: this.id, at: this.at });
+  }
+
+  /** The wind at the points of a grid, NaN where there is no sea. */
+  windOver(from: Place, step: Place, across: number, up: number): Promise<Float32Array> {
+    return new Promise((resolve) => {
+      const id = ++this.asked;
+      this.winds.set(id, resolve);
+      this.ask({ type: "winds", id, from, step, across, up });
+    });
+  }
+
+  private start(v: Voyage) {
+    const from: Place | null = v.from ? [v.from.e, v.from.n] : me.get() ? this.at : null;
+    this.voyage.set(v);
+    keep(VOYAGE_KEY, { to: v.to, from: v.from });
+    if (!from) {
+      // Whose place is not known yet comes by itself; who has no character says where from.
+      this.picking.set(!me.get());
+      return;
+    }
+    if (!this.boats.get().length) return void this.readBoats();
+    const boat = this.boatOf(this.boats.get(), this.sailor.get(), this.chosen.get());
+    if (!boat) return;
+    const { kind, level, boost } = boat;
+    this.ask({ type: "sail", id: ++this.id, to: [v.to.e, v.to.n], from, boat: { ocean: kind.ocean, open: kind.open, wind: kind.wind, level, boost } });
+  }
+
+  private ask(ask: PlannerAsk) {
+    this.worker ??= this.begin();
+    this.worker.postMessage(ask);
+  }
+
+  private begin(): Worker {
+    const worker = new PlannerWorker();
+    worker.onmessage = ({ data }: MessageEvent<PlannerTold>) => {
+      if (data.type === "winds") {
+        this.winds.get(data.id)?.(data.degrees);
+        this.winds.delete(data.id);
+        return;
+      }
+      const v = this.voyage.get();
+      if (!v || data.id !== this.id) return;
+      this.voyage.set({ ...v, way: data.way ?? "none" });
+      if (data.way?.there) keep(VOYAGE_KEY, null);
+    };
+    return worker;
+  }
+
+  private async readBoats() {
+    try {
+      this.boats.set(await readBoats());
+      const v = this.voyage.get();
+      if (v) this.start(v);
+    } catch {
+      setTimeout(() => void this.readBoats(), AGAIN_MS);
+    }
+  }
+
+  private async readSailor() {
+    const [who, region] = [me.get(), this.region];
+    if (!who || region === null) return;
+    try {
+      const sailor = await readSailor(who.id, region);
+      if (me.get() !== who || this.region !== region) return;
+      const boat = () => JSON.stringify(this.boatOf(this.boats.get(), this.sailor.get(), this.chosen.get()));
+      const before = boat();
+      this.sailor.set(sailor);
+      const v = this.voyage.get();
+      if (v && boat() !== before) this.start({ ...v, way: null });
+    } catch {
+      setTimeout(() => void this.readSailor(), AGAIN_MS);
+    }
+  }
+}
+
+export const sailing = new Sailing();
+
+if (import.meta.env.DEV) Object.assign(globalThis, { sailing });

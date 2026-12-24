@@ -1,0 +1,4 @@
+src/wind.rs and src/noise.rs follow wind_system.rs, deployable_move.rs and open_simplex_noise.rs of BitCraftPublic
+(https://github.com/clockworklabs/BitCraftPublic), Copyright Clockwork Laboratories, Inc., licensed under the Apache
+License, Version 2.0. Changed: the direction is told apart into steady wind and gusts, whose effect on a boat is averaged.
+The noise is KdotJPG's OpenSimplex, in the public domain.
