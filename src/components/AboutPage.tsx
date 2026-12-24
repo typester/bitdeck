@@ -44,7 +44,7 @@ export default function AboutPage() {
         <Part title="Where it comes from">
           <p>Everything live comes from two community relays, relay.bitcraftsync.app and relay.bitjita.com. There would be no BitDeck without them.</p>
           <p>
-            The wind is worked out with the game's published code. Checked against 22 boats at sea, the times were 1% off in all; gusts and your steering come
+            The wind is worked out with the game's published code. Checked against 39 boats at sea, the times were 0.2% off in all; gusts and your steering come
             on top.
           </p>
         </Part>
