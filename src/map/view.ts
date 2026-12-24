@@ -17,6 +17,7 @@ import { BADGE, HOLE, INK, MARK, RIM } from "./look.ts";
 import { MarkDrawing } from "./marks.ts";
 import { OTHERS, type Layer, type Wanted, type Whereabouts } from "./messages.ts";
 import { drawOver, type Winds } from "./over.ts";
+import { offer, offered, same, saved, type Saved } from "./saved.ts";
 import { change, keepCamera, lastCamera, settings, type Seen } from "./settings.ts";
 import { levelOf, spotsAt, type Level, type Spot } from "./spots.ts";
 import { statusOf, type Mine, type Status } from "./status.ts";
@@ -117,6 +118,7 @@ export class MapView {
     settings.subscribe(() => this.chosen());
     me.subscribe(() => this.named());
     sailing.voyage.subscribe(() => this.planned());
+    for (const stars of [saved, offered]) stars.subscribe(() => this.redraw());
     this.live.people.subscribe(() => this.sight());
     if (me.get() && !lastCamera()) {
       this.camera.set({ ...START, scale: NEAR_BY });
@@ -312,6 +314,10 @@ export class MapView {
     ];
   }
 
+  private stars(): (Saved & { kept: boolean })[] {
+    return [...(settings.get().saved ? saved.get().map((p) => ({ ...p, kept: true })) : []), ...offered.get().map((p) => ({ ...p, kept: false }))];
+  }
+
   /** Draws again soon. */
   redraw() {
     if (!this.box || this.frame) return;
@@ -386,7 +392,7 @@ export class MapView {
     const gliding = [...live.people.get().values()].some((w) => w.path && w.path[4] + w.path[5] > now - 0.1);
     const voyage = sailing.voyage.get();
     this.blow(camera);
-    const next = [camera, s, live.people.get(), live.places.get(), live.near.get(), this.pin.get(), this.world.get(), this.me.get(), voyage, this.winds];
+    const next = [camera, s, live.people.get(), live.places.get(), live.near.get(), this.pin.get(), this.world.get(), this.me.get(), voyage, this.winds, saved.get(), offered.get()];
     if (!gliding && next.every((x, i) => x === this.shown[i])) return;
     this.shown = next;
     const pin = this.pin.get();
@@ -400,9 +406,10 @@ export class MapView {
       people: this.people().map((p) => ({ name: p.id === s.follow && p.id === this.me.get()?.id ? null : p.name, colour: p.colour, status: p.status, toward: this.whereabouts(p.id)?.toward ?? null })),
       voyage: voyage && { ...voyage, at: mine ?? (voyage.from && [voyage.from.e, voyage.from.n]) },
       winds: s.wind ? this.winds : null,
+      stars: this.stars(),
       markets: this.spots.filter((x) => x.badge === "market"),
       square: live.near.get().square,
-      pin: pin && { e: pin.e, n: pin.n, empty: !pin.hits.length },
+      pin: pin && { e: pin.e, n: pin.n, empty: ![...pin.hits, ...this.stars()].some((x) => same(x, pin)) },
     });
     this.onMove?.();
   }
@@ -475,11 +482,11 @@ export class MapView {
     this.moveTo({ ...c, e, n });
   }
 
-  /** So far out that all these places show, beside what covers the map from the left and from above. */
+  /** So far out that all these places show, beside a voyage's card, which covers the map from the left or from above. */
   showAll(places: [e: number, n: number][]) {
     if (settings.get().follow !== null) change({ follow: null });
     const { width, height } = this.size;
-    const [left, top] = width >= WIDE ? [VOYAGE, 0] : [0, height * 0.42];
+    const [left, top] = !sailing.voyage.get() ? [0, 0] : width >= WIDE ? [VOYAGE, 0] : [0, height * 0.42];
     const [es, ns] = [places.map((p) => p[0]), places.map((p) => p[1])];
     const [e0, e1, n0, n1] = [Math.min(...es), Math.max(...es), Math.min(...ns), Math.max(...ns)];
     const [w, h] = [width - left - this.covered - 140, height - top - 110];
@@ -492,8 +499,14 @@ export class MapView {
     if (settings.get().follow !== null) change({ follow: null });
     const scale = Math.max(this.camera.get().scale, TOWN);
     this.moveTo({ e: e + this.covered / 2 / scale, n, scale });
-    const found = this.under(...toScreen(this.camera.get(), this.size, e, n), REACH.mouse);
-    this.pin.set(found.hits.length ? found : { e, n, hits: [], more: 0 });
+    this.pin.set({ ...this.under(...toScreen(this.camera.get(), this.size, e, n), REACH.mouse), e, n });
+  }
+
+  /** To places from elsewhere, a link's or copied ones: one with its card open, several so that all show. */
+  open(places: Saved[]) {
+    offer(places.length > 1 ? places : places.filter((p) => p.name));
+    if (places.length === 1) this.show(places[0].e, places[0].n);
+    else this.showAll(places.map((p) => [p.e, p.n]));
   }
 
   cover(pixels: number) {
@@ -519,6 +532,7 @@ export class MapView {
         picked: this.picks,
         spots: spotsAt(levelOf(camera.scale), this.live.places.get().values(), settings.get(), this.live.known.get()),
         people: this.people().map((p) => ({ id: p.id, name: p.name, colour: p.colour, at: p.status.at, note: p.status.text })),
+        stars: this.stars(),
       },
       x,
       y,
@@ -555,7 +569,7 @@ export class MapView {
 
 /** A place clicked as one end of a voyage, by the name of what is there. */
 export function endOf(e: number, n: number, hits: Hit[]): End {
-  const named = hits.find((h) => h.place) ?? hits.find((h) => h.stone || h.what === "bank") ?? hits[0];
+  const named = hits.find((h) => h.what === "star" && same(h, { e, n })) ?? hits.find((h) => h.place) ?? hits.find((h) => h.stone || h.what === "bank") ?? hits[0];
   const name = named && (named.place || !named.note ? named.name : named.stone || named.what === "bank" ? named.note : named.name);
   return { e, n, name: name || `${Math.round(n)}, ${Math.round(e)}` };
 }

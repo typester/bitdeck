@@ -32,6 +32,7 @@ function around(marks: Partial<MapLive["marks"]>, over: Partial<Around> = {}): A
     picked: [{ kind: kind("c:Ox", "Ox", "creatures", [OX, OX2]), colour: "#ff0000" }, { kind: kind("r:9", "Ferns", "resources", [FERNS]), colour: "#00ff00" }],
     spots: [],
     people: [],
+    stars: [],
     ...over,
   };
 }
@@ -60,6 +61,17 @@ describe("what lies under a point", () => {
     const others = (shown: boolean) => ({ settings: { ...START, others: { shown, colour: "#ffffff" } } });
     expect(said(around({ players }, others(true)))).toEqual(["Edda 1", "Player 1"]);
     expect(said(around({ players }, others(false)))).toEqual([]);
+  });
+
+  it("begins with a star clicked among the small marks, and with a badge nearer than it", () => {
+    const creatures = new Map([[14, standing([[OX, [[100.2, 100]]]])]]);
+    const star = (e: number) => ({ stars: [{ name: "Jungle pit", e, n: 100, kept: true }] });
+    const badge = { badge: "claim" as const, e: 100.4, n: 100, size: 1, region: 14, name: "A claim" };
+    const pin = under(around({ creatures }, star(100.3)), 100, 100, 11);
+    expect(pin.hits.map((h) => h.name)).toEqual(["Jungle pit", "Ox"]);
+    expect([pin.e, pin.hits[0].icon]).toEqual([100.3, { star: "kept" }]);
+    expect(said(around({}, { ...star(101), spots: [badge] }))).toEqual(["A claim 1", "Jungle pit 1"]);
+    expect(said(around({}, star(101.2)))).toEqual([]);
   });
 
   it("begins with the nearest, and counts what there is no row for", () => {

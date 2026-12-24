@@ -5,7 +5,7 @@
 //   b  the boards, each [skill, [indexes into p]]: a skill_desc id, TOTAL_XP, TOTAL_LEVEL, or nil when none is picked
 //   w  the XP/h window in minutes, left out at the default
 
-import { decode, encode } from "@msgpack/msgpack";
+import { fromToken, toToken } from "#lib/token.ts";
 import { DEFAULT_WINDOW, WINDOWS, type WindowMinutes } from "./rate.ts";
 
 export const TOTAL_XP = -1;
@@ -84,22 +84,6 @@ function windowOf(v: unknown): WindowMinutes | null {
 
 const isEmpty = (b: BoardSelection) => b.skill === null && !b.players.length;
 
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function fromBase64Url(text: string): Uint8Array | null {
-  if (!/^[A-Za-z0-9_-]*$/.test(text)) return null;
-  try {
-    const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
-    return Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  } catch {
-    return null;
-  }
-}
-
 /** The token for a selection, or "" when no board holds anything. */
 export function encodeSelection(sel: Selection): string {
   const boards = sel.boards.filter((b) => !isEmpty(b));
@@ -112,19 +96,12 @@ export function encodeSelection(sel: Selection): string {
     b: boards.map((b) => [b.skill, b.players.map((name) => index.get(name.toLowerCase())!)]),
   };
   if (sel.windowMin !== DEFAULT_WINDOW) map.w = sel.windowMin;
-  return toBase64Url(encode(map));
+  return toToken(map);
 }
 
 /** The selection a token holds, or null when it can't be read or names no board. */
 export function decodeSelection(token: string): Selection | null {
-  const bytes = fromBase64Url(token);
-  if (!bytes?.length) return null;
-  let map: unknown;
-  try {
-    map = decode(bytes);
-  } catch {
-    return null;
-  }
+  const map = fromToken(token);
   if (!map || typeof map !== "object" || Array.isArray(map)) return null;
   const { v, p, b, w } = map as Record<string, unknown>;
   if (v !== FORMAT_VERSION || !Array.isArray(p) || !Array.isArray(b)) return null;

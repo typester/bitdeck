@@ -1,7 +1,7 @@
 import { cn } from "#lib/utils.ts";
 import { BADGES, type Badge } from "#map/badges.ts";
 import type { Hit } from "#map/hits.ts";
-import { INK, type Shape } from "#map/look.ts";
+import { INK, STAR, type Shape } from "#map/look.ts";
 
 /** A mark as the map draws it: in the circle that fills the picture. */
 export function Mark({ shape, colour, size = 16, className }: { shape: Shape; colour: string; size?: number; className?: string }) {
@@ -28,7 +28,18 @@ export function BadgeIcon({ badge, size = 18 }: { badge: Badge; size?: number })
   );
 }
 
+/** A kept place's, hollow for one only offered. */
+export function StarIcon({ kept = true, size = 18 }: { kept?: boolean; size?: number }) {
+  return (
+    <svg viewBox="-1 -1 26 26" width={size} height={size} aria-hidden="true" className="flex-none">
+      <path d={STAR.path} fill={INK} stroke={INK} strokeWidth={4} strokeLinejoin="round" />
+      <path d={STAR.path} fill={kept ? STAR.fill : INK} stroke={STAR.fill} strokeWidth={kept ? 0 : 2} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function HitIcon({ icon }: { icon: Hit["icon"] }) {
+  if ("star" in icon) return <StarIcon kept={icon.star === "kept"} />;
   if ("badge" in icon) return <BadgeIcon badge={icon.badge} />;
   return (
     <span className="grid size-[18px] flex-none place-items-center">

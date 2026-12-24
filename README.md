@@ -17,6 +17,10 @@ Not affiliated with or endorsed by Clockwork Labs.
 - Click a place, then **Sail here**, for the quickest way by sea in the wind there is now, with the turns, the time it
   takes and when you arrive. It is worked out for your own boat and Sailing level, or for those you pick, and kept up as
   you go.
+- The star on a place's card keeps the place in your browser, by a name of your own. **Saved places** lists them, and
+  copies a link that hands them all on.
+- Paste a place copied in the game (right click on the ground, Copy Coordinates Hyperlink) on the map, and it opens
+  there.
 
 **Race**: a live skill race between the players you pick, with the XP to the one above, XP an hour and what each is
 doing. The address holds the boards, so a link opens the same race.

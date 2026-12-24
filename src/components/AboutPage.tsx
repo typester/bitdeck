@@ -28,7 +28,8 @@ export default function AboutPage() {
               Map
             </PageLink>
             : the whole world with its roads. Put a whole tier of trees, ore or creatures on it, find claims by name, tier, market, bank or waystone, follow
-            players, and plan the quickest way by sea for your boat and the wind.
+            players, keep places by names of your own, and plan the quickest way by sea for your boat and the wind. A place copied in the game opens when you
+            paste it on the map.
           </p>
           <p>
             <PageLink to="race" className={LINK}>
@@ -48,7 +49,10 @@ export default function AboutPage() {
           </p>
         </Part>
         <Part title="What it keeps">
-          <p>Your character's name and your picks stay in this browser. BitDeck has no server: a name you type goes to the relays alone.</p>
+          <p>
+            Your character's name, your picks and the places you save stay in this browser. A link to your places holds them behind its #, which is sent to no
+            server. BitDeck has none: a name you type goes to the relays alone.
+          </p>
         </Part>
         <Part title="Who made it">
           <p>

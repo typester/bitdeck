@@ -39,6 +39,8 @@ export interface MapSettings {
   places: PlaceKind[];
   stones: boolean;
   banks: boolean;
+  /** The places kept. */
+  saved: boolean;
   paving: boolean;
   grid: boolean;
   /** Arrows over the sea, the way the wind blows. */
@@ -67,6 +69,7 @@ export const START: MapSettings = {
   places: ["claim", "dungeon", "temple", "ruins", "event", "tree"],
   stones: true,
   banks: true,
+  saved: true,
   paving: true,
   grid: true,
   wind: false,

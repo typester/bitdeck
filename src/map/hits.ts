@@ -7,19 +7,20 @@ import type { MapLive } from "./live.ts";
 import type { Shape } from "./look.ts";
 import { STRIDE, type Place, type Waystone } from "./messages.ts";
 import { placeAt, within } from "./paths.ts";
+import { nameOf, type Saved } from "./saved.ts";
 import type { MapSettings } from "./settings.ts";
 import type { Spot } from "./spots.ts";
 
 export interface Hit {
-  what: "creature" | "resource" | "person" | "place" | "stone" | "bank";
+  what: "creature" | "resource" | "person" | "place" | "stone" | "bank" | "star";
   name: string;
   note?: string;
   count: number;
   e: number;
   n: number;
-  /** From the point, in pixels. */
+  /** From the point, in pixels; a star, larger than the marks and over them, counts as half as far. */
   far: number;
-  icon: { shape: Shape; colour: string } | { badge: Badge };
+  icon: { shape: Shape; colour: string } | { badge: Badge } | { star: "kept" | "offered" };
   /** A player's. */
   person?: string;
   place?: Place;
@@ -48,6 +49,8 @@ export interface Around {
   spots: Spot[];
   /** The characters watched, the one whose map it is among them. */
   people: { id: string; name: string; colour: string; at: [number, number] | null; note: string }[];
+  /** The places kept, and those a link brought. */
+  stars: (Saved & { kept: boolean })[];
 }
 
 export function under(a: Around, x: number, y: number, reach: number): Pin {
@@ -59,9 +62,9 @@ export function under(a: Around, x: number, y: number, reach: number): Pin {
     return Math.hypot(sx - x, sy - y);
   };
   /** One of its own, if it is near enough. */
-  const add = (at: [number, number], hit: Omit<Hit, "count" | "e" | "n" | "far">) => {
+  const add = (at: [number, number], hit: Omit<Hit, "count" | "e" | "n" | "far">, by = 1) => {
     const far = near(at);
-    if (far <= reach) hits.push({ ...hit, count: 1, far, e: at[0], n: at[1] });
+    if (far <= reach) hits.push({ ...hit, count: 1, far: far * by, e: at[0], n: at[1] });
   };
 
   for (const { kind, colour } of a.picked) {
@@ -94,6 +97,7 @@ export function under(a: Around, x: number, y: number, reach: number): Pin {
     }
   }
   for (const p of a.people) if (p.at) add(p.at, { what: "person", name: p.name, note: p.note, icon: { shape: "circle", colour: p.colour }, person: p.id });
+  for (const s of a.stars) add([s.e, s.n], { what: "star", name: nameOf(s), icon: { star: s.kept ? "kept" : "offered" } }, 0.5);
   for (const s of a.spots) {
     const what = s.stone ? "stone" : s.badge === "bank" ? "bank" : "place";
     add([s.e, s.n], { what, name: s.name, note: s.note, icon: { badge: s.badge }, place: s.place, stone: s.stone, region: s.region });

@@ -1,15 +1,18 @@
-import { House, Layers as LayersIcon, LocateFixed, Minus, Plus, Wind } from "lucide-react";
+import { House, Layers as LayersIcon, LocateFixed, Minus, Plus, Star, Wind } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Card, Hits } from "./Card.tsx";
 import { Claims } from "./Claims.tsx";
 import { Layers } from "./Layers.tsx";
 import { floating, PANEL, Tool } from "./parts.tsx";
+import { SavedPlaces } from "./SavedPlaces.tsx";
 import { PageLink } from "#components/PageLink.tsx";
 import { VoyageCard } from "#components/sail/VoyageCard.tsx";
 import { useWatched } from "#lib/watched.ts";
 import { cn } from "#lib/utils.ts";
+import { nameOf, offered, placesIn, placesOf, type Saved } from "#map/saved.ts";
 import { change, settings } from "#map/settings.ts";
 import { getMap } from "#map/view.ts";
+import { sailing } from "#sail/sailing.ts";
 
 const SMALL = "pointer-events-none absolute rounded-[10px] bg-[#101418cc] text-white font-extrabold";
 const FEW = 4;
@@ -80,13 +83,40 @@ function Near() {
 export default function MapPage() {
   const map = getMap();
   const box = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState<"layers" | "claims" | null>(null);
+  const [open, setOpen] = useState<"layers" | "claims" | "saved" | null>(null);
   /** How much of the map a panel covers from the right, where that leaves enough of it. */
   const covered = useWide() && open ? PANEL : 0;
   const me = useWatched(map.me);
   const { follow, wind } = useWatched(settings);
   useEffect(() => map.attach(box.current!), [map]);
   useEffect(() => map.cover(covered), [map, covered]);
+  useEffect(() => {
+    // Copied in the game and pasted anywhere on the map.
+    const paste = (e: ClipboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      const places = placesIn(e.clipboardData?.getData("text") ?? "");
+      if (places.length) openPlaces(places);
+    };
+    addEventListener("paste", paste);
+    return () => removeEventListener("paste", paste);
+  });
+  useEffect(() => {
+    // A link of this page with places in it, opened anew or in a page that is open already.
+    const link = () => {
+      const places = placesOf(location.hash);
+      if (places.length) openPlaces(places);
+    };
+    // It has done its work once its places are kept or let go.
+    const stop = offered.subscribe(() => {
+      if (!offered.get().length && placesOf(location.hash).length) history.replaceState(null, "", location.pathname + location.search);
+    });
+    link();
+    addEventListener("hashchange", link);
+    return () => {
+      removeEventListener("hashchange", link);
+      stop();
+    };
+  }, []);
   useEffect(() => {
     // The card first, then the panel.
     const key = (e: KeyboardEvent) => {
@@ -98,10 +128,23 @@ export default function MapPage() {
     return () => removeEventListener("keydown", key);
   });
 
-  const flip = (panel: "layers" | "claims" | null) => setOpen(open === panel ? null : panel);
+  const flip = (panel: "layers" | "claims" | "saved" | null) => setOpen(open === panel ? null : panel);
+  /** Places from a link or copied in the game: where a voyage starts, if that is what is asked for. */
+  function openPlaces(places: Saved[]) {
+    if (sailing.picking.get() && places.length === 1) return sailing.sailFrom({ e: places[0].e, n: places[0].n, name: nameOf(places[0]) });
+    if (places.length > 1) {
+      setOpen("saved");
+      map.cover(wide.matches ? PANEL : 0);
+    } else if (!wide.matches) setOpen(null);
+    map.open(places);
+  }
   function go(e: number, n: number) {
     if (!wide.matches) flip(null);
     map.show(e, n);
+  }
+  function sail(p: Saved) {
+    if (!wide.matches) flip(null);
+    sailing.sailTo({ e: p.e, n: p.n, name: nameOf(p) });
   }
   return (
     <main ref={box} className="relative min-h-0 flex-1 overflow-hidden bg-[#1b3550] select-none">
@@ -116,10 +159,12 @@ export default function MapPage() {
       <div className="pointer-events-none absolute top-3 right-3 bottom-3 z-20 flex items-start gap-2.5 *:pointer-events-auto">
         {open === "layers" ? <Layers onClose={() => flip(null)} /> : null}
         {open === "claims" ? <Claims onPick={go} onClose={() => flip(null)} /> : null}
+        {open === "saved" ? <SavedPlaces onOpen={openPlaces} onGo={(p) => go(p.e, p.n)} onSail={sail} onClose={() => flip(null)} /> : null}
         <div className="flex flex-col gap-2.5">
           <div className={cn(floating, "flex flex-col")}>
             <Tool icon={LayersIcon} label="On the map" on={open === "layers"} onClick={() => flip("layers")} />
             <Tool icon={House} label="Claims" on={open === "claims"} onClick={() => flip("claims")} />
+            <Tool icon={Star} label="Saved places" on={open === "saved"} onClick={() => flip("saved")} />
             {me ? <Tool icon={LocateFixed} label="Follow me" on={follow === me.id} onClick={() => change({ follow: follow === me.id ? null : me.id })} /> : null}
             <Tool icon={Wind} label="Wind" on={wind} onClick={() => change({ wind: !wind })} />
           </div>

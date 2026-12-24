@@ -1,13 +1,16 @@
-import { Check, Copy, Crosshair, Sailboat, UserPlus, X } from "lucide-react";
+import { Check, Copy, Crosshair, Sailboat, Star, Trash2, UserPlus, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { HitIcon } from "./icons.tsx";
+import { HitIcon, StarIcon } from "./icons.tsx";
 import { floating, Small } from "./parts.tsx";
+import { NameInput } from "./SavedPlaces.tsx";
 import { useWatched } from "#lib/watched.ts";
 import { lookUpAll } from "#data/players.ts";
 import { count } from "#format.ts";
 import { cn } from "#lib/utils.ts";
 import { whereTo } from "#map/hex.ts";
 import type { Hit, Pin } from "#map/hits.ts";
+import { STAR } from "#map/look.ts";
+import { forget, offered, same, save, saved } from "#map/saved.ts";
 import { change, settings, track } from "#map/settings.ts";
 import { canWarp } from "#map/spots.ts";
 import { endOf, getMap } from "#map/view.ts";
@@ -122,6 +125,17 @@ function Opened({ pin }: { pin: Pin }) {
   }, [map, pin]);
 
   const { at: mine } = useWatched(map.mine);
+  const [naming, setNaming] = useState(false);
+  const place = { e: Math.round(pin.e), n: Math.round(pin.n) };
+  const kept = useWatched(saved).find((p) => same(p, place));
+  const brought = useWatched(offered).find((p) => same(p, place));
+  const heading = naming ? "" : kept?.name || brought?.name;
+  const hits = pin.hits.filter((h) => h.what !== "star" || !same(h, place));
+  /** What a name begins with: what is there, but nobody who happens to be. */
+  function called(): string {
+    const there = pin.hits.filter((h) => h.what !== "star" && h.what !== "person");
+    return kept?.name ?? brought?.name ?? (there.length ? endOf(pin.e, pin.n, there).name : "");
+  }
   const sail = () => {
     sailing.sailTo(endOf(pin.e, pin.n, pin.hits));
     map.close();
@@ -129,17 +143,43 @@ function Opened({ pin }: { pin: Pin }) {
 
   return (
     <div ref={box} role="dialog" aria-label="Place" className={cn(floating, "invisible absolute top-0 left-0 z-10 w-[268px] max-w-[calc(100%-16px)] p-3")}>
+      {heading ? (
+        <h2 className="mb-0.5 flex items-center gap-1.5 text-[16px] leading-[21px] font-black">
+          <StarIcon kept={!!kept} size={17} />
+          <span className="min-w-0 truncate">{heading}</span>
+        </h2>
+      ) : null}
       <div className="flex items-center gap-1">
-        <span className="text-[15px] font-black tabular-nums">
+        <span className={cn("tabular-nums", heading ? "text-[13.5px] font-extrabold text-muted-foreground" : "text-[15px] font-black")}>
           {Math.round(pin.n)}, {Math.round(pin.e)}
         </span>
         <CopyLink e={pin.e} n={pin.n} />
+        <button
+          type="button"
+          aria-label={kept ? "Saved" : "Save this place"}
+          aria-pressed={!!kept}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setNaming(!naming)}
+          className="grid size-7 flex-none place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-track hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Star className="size-[17px]" strokeWidth={2.4} {...(kept ? { fill: STAR.fill, stroke: STAR.edge } : {})} />
+        </button>
         <span className="ml-auto">
           <Small icon={X} label="Close" onClick={() => map.close()} />
         </span>
       </div>
+      {naming ? (
+        <div className="mt-1.5 mb-2 flex items-center gap-1">
+          <NameInput name={called()} label="A name for this place" onDone={(name) => (setNaming(false), name !== null && save({ ...place, name }))} />
+          {kept ? (
+            <span onMouseDown={(e) => e.preventDefault()}>
+              <Small icon={Trash2} label="Remove it" onClick={() => (setNaming(false), forget(kept))} />
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {mine ? <div className="mb-2 text-[12.5px] font-bold text-muted-foreground">{whereTo(...mine, pin.e, pin.n)} of you</div> : null}
-      {pin.hits.length ? <Hits hits={pin.hits} more={pin.more} full /> : null}
+      {hits.length ? <Hits hits={hits} more={pin.more} full /> : null}
       <button
         type="button"
         onClick={sail}

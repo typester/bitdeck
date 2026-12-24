@@ -3,10 +3,11 @@
 
 import { toScreen, type Camera, type Size } from "./camera.ts";
 import type { WorldFile } from "./ground.ts";
-import { AWAY, INK, MARK } from "./look.ts";
+import { AWAY, INK, MARK, STAR } from "./look.ts";
 import type { Square } from "./messages.ts";
 import type { Turn } from "#sail/messages.ts";
 import type { Voyage } from "#sail/sailing.ts";
+import { nameOf, type Saved } from "./saved.ts";
 import type { Status } from "./status.ts";
 
 const [PALE, PALER, PIN, BOAT_BLUE] = ["#f5f5f5", "#bdbdbd", "#ff453a", "#5865e0"];
@@ -41,12 +42,15 @@ export interface Over {
   /** `at`: where the boat is, or sets out. */
   voyage: (Voyage & { at: [number, number] | null }) | null;
   winds: Winds | null;
+  /** The places kept, and those a link brought. */
+  stars: (Saved & { kept: boolean })[];
   markets: { name: string; e: number; n: number }[];
   square: Square | null;
   pin: { e: number; n: number; empty: boolean } | null;
 }
 
 let boat: Path2D[] | null = null;
+let star: Path2D | null = null;
 
 export function drawOver(canvas: HTMLCanvasElement, o: Over) {
   const to = canvas.getContext("2d")!;
@@ -86,8 +90,9 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
   const names: (() => void)[] = [];
   /** A name beside a mark, on the first side of it where none is written yet; `must` even so. */
   const name = (words: string, [x, y]: [number, number], off: number, px: number, fill: string, must = false) => {
-    // Once is enough for a town that is both a market and where a voyage goes.
-    if (written.some(([same, a, b]) => same === words && Math.hypot(a - x, b - y) < 120)) return;
+    // Once is enough for a town that is a market, a kept place and where a voyage goes.
+    const key = words.toLowerCase();
+    if (written.some(([same, a, b]) => same === key && Math.hypot(a - x, b - y) < 120)) return;
     to.font = `800 ${px}px ${FONT}`;
     const [w, h] = [to.measureText(words).width, px + 3];
     const sides = [[x + off, y], [x - off - w, y], [x - w / 2, y - off - h / 2], [x - w / 2, y + off + h / 2]];
@@ -95,7 +100,7 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
     const at = free ?? (must ? sides[0] : null);
     if (!at) return;
     taken.push([at[0] - 2, at[1] - h / 2, at[0] + w + 2, at[1] + h / 2]);
-    written.push([words, x, y]);
+    written.push([key, x, y]);
     names.push(() => text(words, at[0], at[1], px, fill));
   };
 
@@ -112,7 +117,10 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
     const { side, size: tiles } = o.world;
     for (const { id, name: called } of o.world.regions) {
       const at = on((((id - 1) % side) + 0.5) * tiles, (Math.floor((id - 1) / side) + 0.5) * tiles);
-      if (inView(at)) text(`${called} · ${id}`, ...at, 15, "#ffffff", "center");
+      if (!inView(at)) continue;
+      text(`${called} · ${id}`, ...at, 15, "#ffffff", "center");
+      const half = to.measureText(`${called} · ${id}`).width / 2;
+      taken.push([at[0] - half, at[1] - 9, at[0] + half, at[1] + 9]);
     }
   }
 
@@ -156,6 +164,27 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
       to.restore();
       name(end.name, [x, y], 18, 13, "#ffffff", true);
     }
+  }
+  for (const s of o.stars) {
+    const at = on(s.e, s.n);
+    if (!inView(at)) continue;
+    star ??= new Path2D(STAR.path);
+    const scale = (STAR.size * Math.max(o.marks, 0.75)) / 24;
+    to.save();
+    to.translate(...at);
+    to.scale(scale, scale);
+    to.translate(-12, -12.5);
+    to.lineJoin = "round";
+    to.strokeStyle = to.fillStyle = INK;
+    to.lineWidth = 5;
+    to.stroke(star);
+    to.fill(star);
+    to.strokeStyle = to.fillStyle = STAR.fill;
+    to.lineWidth = 2;
+    if (s.kept) to.fill(star);
+    else to.stroke(star);
+    to.restore();
+    name(nameOf(s), at, (STAR.size * Math.max(o.marks, 0.75)) / 2 + 4, 13, "#ffffff", camera.scale >= REGIONS);
   }
   if (camera.scale >= MARKETS) {
     for (const m of o.markets) {
