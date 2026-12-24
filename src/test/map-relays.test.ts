@@ -309,6 +309,18 @@ describe("the map's feeds", () => {
     expect([all.added.size, of("counts").at(-1)!.counts]).toEqual([1, []]);
   });
 
+  it("ask for the few before the many", async () => {
+    const { f, go } = await feeds();
+    f.ask({ type: "world", regions: [14], places: "" });
+    f.ask({ type: "kinds", creatures: [], resources: [31, 32, 33].map((id) => ({ id, group: null })) });
+    f.ask({ type: "regions", regions: [14], close: false });
+    await go(4);
+    const line = asking("location_state.x >=")!;
+    line.answer("location_state.x >=", [rows("resource_state", [resource(1, 31), resource(2, 31), resource(3, 33)])]);
+    await go(1);
+    expect(line.sent.slice(-3).map((q) => q[0])).toEqual([32, 33, 31].map((id) => `SELECT * FROM resource_state WHERE resource_id = ${id}`));
+  });
+
   it("show a kind there is too much of round the view's middle, wherever that goes", async () => {
     kept.set("counts:14", [[FERNS, [Infinity, Date.now()]]]);
     const { f, go } = await feeds();

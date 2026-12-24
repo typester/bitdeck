@@ -44,8 +44,9 @@ interface Region {
   state: RegionState;
   probing: boolean;
   plan: Plan;
-  /** How many of a kind there are here, or a guess, and when it was counted. */
+  /** How many of a kind there are here, and when it was counted: 1 or Infinity by what was guessed, until then. */
   counts: Map<number, [number, number]>;
+  guesses: Map<number, number>;
   /** A `resource_state` row's kind. */
   kindOf(row: unknown): number;
 }
@@ -238,7 +239,7 @@ export class Feeds {
       state.pick(this.creatures);
       const counts = new Map((kept ?? []).filter(([, [, at]]) => Date.now() - at < AGE.counts));
       const kind = reader(shapes.resource_state.shape, ["resource_id"]);
-      this.regions.set(id, { live: null, state, probing: false, plan: planOf([], () => 0), counts, kindOf: (row) => kind(row)[0] });
+      this.regions.set(id, { live: null, state, probing: false, plan: planOf([], () => 0), counts, guesses: new Map(), kindOf: (row) => kind(row)[0] });
       this.move(id);
       this.plan(id);
       void this.places(id, this.close ? AGE.places : AGE.elsewhere);
@@ -278,7 +279,10 @@ export class Feeds {
         const by = this.resources.find((w) => w.id === k)?.group ?? String(k);
         picks.set(by, [...(picks.get(by) ?? []), k]);
       }
-      this.line(id).keep(new Map([...picks.values()].map((kinds) => [kinds.join(), kinds.flatMap(resources)])));
+      // The answers come one after another: the small ones first.
+      const size = (kinds: number[]) => kinds.reduce((n, k) => n + (r.guesses.get(k) ?? r.counts.get(k)?.[0] ?? 0), 0);
+      const inTurn = [...picks.values()].sort((a, b) => size(a) - size(b));
+      this.line(id).keep(new Map(inTurn.map((kinds) => [kinds.join(), kinds.flatMap(resources)])));
     } else this.lines.get(id)?.keep(new Map());
     if (unknown.length) void this.probe(id, unknown);
     this.syncNear();
@@ -289,7 +293,10 @@ export class Feeds {
     const r = this.regions.get(id);
     if (!r) return;
     r.state.putKinds(kinds, tables);
-    for (const k of kinds) r.counts.set(k, [r.state.tally.resources.get(k) ?? 0, Date.now()]);
+    for (const k of kinds) {
+      r.counts.set(k, [r.state.tally.resources.get(k) ?? 0, Date.now()]);
+      r.guesses.delete(k);
+    }
     void store(`counts:${id}`, [...r.counts]);
     const { whole } = planOf(this.resources, (k) => r.counts.get(k)?.[0]);
     if (whole.length !== r.plan.whole.length || whole.some((k) => !r.plan.whole.includes(k))) this.plan(id);
@@ -305,8 +312,12 @@ export class Feeds {
     r.probing = false;
     const seen = new Map<number, number>();
     for (const row of insertsOf(tables, "resource_state")) seen.set(r.kindOf(row), (seen.get(r.kindOf(row)) ?? 0) + 1);
-    // One that may fit after all is asked for, and then counted: none is told only of those.
-    for (const k of kinds) r.counts.set(k, [guessed(seen.get(k) ?? 0, REGION) > 2 * MOST ? Infinity : 1, Date.now()]);
+    for (const k of kinds) {
+      const guess = guessed(seen.get(k) ?? 0, REGION);
+      r.guesses.set(k, guess);
+      // One that may fit after all is asked for, and then counted: none is told only of those.
+      r.counts.set(k, [guess > 2 * MOST ? Infinity : 1, Date.now()]);
+    }
     if (this.regions.get(id) === r) this.plan(id);
   }
 
