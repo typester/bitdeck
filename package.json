@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "build": "npm run typecheck && vite build",
+    "deploy": "npm test && npm run build && npx --yes wrangler pages deploy dist --project-name=bitdeck --branch=main --commit-dirty=true",
     "preview": "vite preview"
   },
   "dependencies": {

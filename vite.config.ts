@@ -20,7 +20,7 @@ function named(html: string, name: keyof typeof TITLES, path: string): string {
     meta("property", "og:description", description),
     meta("property", "og:type", "website"),
     meta("property", "og:url", SITE + path),
-    meta("property", "og:image", `${SITE}/card.png`),
+    meta("property", "og:image", `${SITE}/card.jpg`),
     meta("name", "twitter:card", "summary_large_image"),
   ];
   return html.replace(/<!-- The title[^]*?<title>BitDeck<\/title>/, head.join("\n    "));
