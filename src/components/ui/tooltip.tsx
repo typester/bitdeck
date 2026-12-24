@@ -17,7 +17,8 @@ function TooltipProvider({
 }
 
 function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  // Gone as the pointer leaves the button: a tip that can be pointed at lies over what is beside it, and takes the press.
+  return <TooltipPrimitive.Root data-slot="tooltip" disableHoverablePopup {...props} />
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {

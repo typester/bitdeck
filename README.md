@@ -18,7 +18,7 @@ Not affiliated with or endorsed by Clockwork Labs.
   takes and when you arrive. It is worked out for your own boat and Sailing level, or for those you pick, and kept up as
   you go.
 - The star on a place's card keeps the place in your browser, by a name of your own. **Saved places** lists them, and
-  copies a link that hands them all on.
+  hands on those you pick, by a link.
 - Paste a place copied in the game (right click on the ground, Copy Coordinates Hyperlink) on the map, and it opens
   there.
 

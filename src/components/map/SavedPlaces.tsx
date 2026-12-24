@@ -1,12 +1,13 @@
-import { Check, ClipboardPaste, Eye, EyeOff, GripVertical, Link, Pencil, Sailboat, Search, X } from "lucide-react";
+import { ClipboardPaste, Eye, EyeOff, GripVertical, Link, Pencil, Sailboat, Search, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { StarIcon } from "./icons.tsx";
 import { Panel, Section, Small } from "./parts.tsx";
+import { Share } from "./Share.tsx";
 import { useMoving } from "#lib/useMoving.ts";
 import { cn } from "#lib/utils.ts";
 import { useWatched } from "#lib/watched.ts";
 import { whereTo } from "#map/hex.ts";
-import { forget, keyOf, linkTo, LONGEST, move, nameOf, offered, placesIn, putBack, save, saveAll, saved, type Saved } from "#map/saved.ts";
+import { forget, keyOf, LONGEST, move, nameOf, offered, placesIn, putBack, save, saveAll, saved, type Saved } from "#map/saved.ts";
 import { change, settings } from "#map/settings.ts";
 import { getMap } from "#map/view.ts";
 
@@ -94,7 +95,7 @@ export function SavedPlaces({ onOpen, onGo, onSail, onClose }: SavedPlacesProps)
   const brought = useWatched(offered);
   const { saved: shown } = useWatched(settings);
   const [typed, setTyped] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [gone, setGone] = useState<{ place: Saved; at: number } | null>(null);
   /** Why nothing opened. */
   const [refused, setRefused] = useState("");
@@ -114,7 +115,6 @@ export function SavedPlaces({ onOpen, onGo, onSail, onClose }: SavedPlacesProps)
   }
   const paste = () => navigator.clipboard.readText().then(open, () => setRefused("Not allowed to read the clipboard"));
   const drop = (place: Saved) => (setGone({ place, at: all.indexOf(place) }), forget(place));
-  const share = () => navigator.clipboard.writeText(linkTo(all)).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)));
 
   return (
     <Panel title={<h2 className="pl-1.5 text-[15px] font-black">Saved places</h2>} onClose={onClose}>
@@ -142,62 +142,69 @@ export function SavedPlaces({ onOpen, onGo, onSail, onClose }: SavedPlacesProps)
         </label>
         {refused ? <div className="px-1.5 pt-1.5 text-[12.5px] font-extrabold text-bad">{refused}</div> : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {there.map((p) => (
-          <Place key={`typed ${keyOf(p)}`} place={p} lead={<Slot><StarIcon kept={false} /></Slot>} onGo={() => open(typed)} onSail={onSail} />
-        ))}
-        {brought.length ? (
-          <Section
-            title={`Not saved yet · ${brought.length}`}
-            side={
-              <span className="flex items-center gap-1">
-                <button type="button" onClick={() => saveAll(brought)} className={cn("h-7 rounded-[9px] bg-primary px-2.5 text-[12.5px] font-extrabold text-primary-foreground hover:brightness-105", FOCUS)}>
-                  Save all
-                </button>
-                <Small icon={X} label="Let them go" onClick={() => offered.set([])} />
-              </span>
-            }
-          >
-            {brought.map((p) => (
-              <Place key={keyOf(p)} place={p} lead={<Keep of={p} />} onGo={onGo} onSail={onSail} />
-            ))}
-          </Section>
-        ) : null}
-        {all.length ? (
-          <Section
-            title={`Saved · ${all.length}`}
-            side={
-              <span className="flex items-center">
-                <Small icon={copied ? Check : Link} label={copied ? "Copied" : "Copy a link to all of them"} tip onClick={() => void share()} />
-                <Small icon={shown ? Eye : EyeOff} label="Show them on the map" on={shown} tip onClick={() => change({ saved: !shown })} />
-              </span>
-            }
-          >
-            <div {...row} className="relative flex flex-wrap gap-0">
-              {order.map((p) => (
-                <div key={keyOf(p)} data-key={keyOf(p)} className={cn("group/row flex w-full items-center rounded-[10px]", keyOf(p) === held?.key && "z-10 shadow-lg")}>
-                  <GripVertical className="size-3.5 flex-none cursor-grab text-faint opacity-50 group-hover/row:opacity-100" strokeWidth={2.4} />
-                  <div className="min-w-0 flex-1">
-                    <Place place={p} lead={<Slot><StarIcon /></Slot>} own onGo={onGo} onSail={onSail} />
-                  </div>
-                  <Small icon={X} label={`Remove ${nameOf(p)}`} onClick={() => drop(p)} faint />
-                </div>
+      {sharing && all.length ? (
+        <Share places={found} onDone={() => setSharing(false)} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {there.map((p) => (
+            <Place key={`typed ${keyOf(p)}`} place={p} lead={<Slot><StarIcon kept={false} /></Slot>} onGo={() => open(typed)} onSail={onSail} />
+          ))}
+          {brought.length ? (
+            <Section
+              title={`Not saved yet · ${brought.length}`}
+              side={
+                <span className="flex items-center gap-1">
+                  <button type="button" onClick={() => saveAll(brought)} className={cn("h-7 rounded-[9px] bg-primary px-2.5 text-[12.5px] font-extrabold text-primary-foreground hover:brightness-105", FOCUS)}>
+                    Save all
+                  </button>
+                  <Small icon={X} label="Let them go" onClick={() => offered.set([])} />
+                </span>
+              }
+            >
+              {brought.map((p) => (
+                <Place key={keyOf(p)} place={p} lead={<Keep of={p} />} onGo={onGo} onSail={onSail} />
               ))}
+            </Section>
+          ) : null}
+          {all.length ? (
+            <Section
+              title={`Saved · ${all.length}`}
+              side={
+                <span className="flex items-center gap-1">
+                  <button type="button" onClick={() => setSharing(true)} className={cn("flex h-7 items-center gap-1.5 rounded-[9px] bg-soft px-2.5 text-[12.5px] font-extrabold text-foreground hover:bg-track", FOCUS)}>
+                    <Link className="size-3.5" strokeWidth={2.6} />
+                    Share
+                  </button>
+                  <Small icon={shown ? Eye : EyeOff} label="Show them on the map" on={shown} tip onClick={() => change({ saved: !shown })} />
+                </span>
+              }
+            >
+              <div {...row} className="relative flex flex-wrap gap-0">
+                {order.map((p) => (
+                  <div key={keyOf(p)} data-key={keyOf(p)} className={cn("group/row flex w-full items-center rounded-[10px]", keyOf(p) === held?.key && "z-10 shadow-lg")}>
+                    <GripVertical className="size-3.5 flex-none cursor-grab text-faint opacity-50 group-hover/row:opacity-100" strokeWidth={2.4} />
+                    <div className="min-w-0 flex-1">
+                      <Place place={p} lead={<Slot><StarIcon /></Slot>} own onGo={onGo} onSail={onSail} />
+                    </div>
+                    <Small icon={X} label={`Remove ${nameOf(p)}`} onClick={() => drop(p)} faint />
+                  </div>
+                ))}
+              </div>
+              {found.length ? null : <div className="px-1.5 py-2 text-[13.5px] font-extrabold text-muted-foreground">None</div>}
+            </Section>
+          ) : brought.length || there.length ? null : (
+            <div className="px-1.5 py-2 text-[13px] leading-[18px] font-bold text-muted-foreground">Click a place on the map and then its star, or paste one copied in the game: Copy Coordinates Hyperlink.</div>
+          )}
+          {gone ? (
+            <div className="mt-1 flex items-center justify-between rounded-[10px] bg-soft px-2.5 py-1.5 text-[13px] font-bold text-muted-foreground">
+              <span className="min-w-0 truncate">Removed {nameOf(gone.place)}</span>
+              <button type="button" onClick={() => (putBack(gone.place, gone.at), setGone(null))} className={cn("flex-none rounded-[8px] px-2 py-0.5 font-extrabold text-accent-foreground hover:bg-accent", FOCUS)}>
+                Undo
+              </button>
             </div>
-            {found.length ? null : <div className="px-1.5 py-2 text-[13.5px] font-extrabold text-muted-foreground">None</div>}
-          </Section>
-        ) : brought.length || there.length ? null : (
-          <div className="px-1.5 py-2 text-[13px] leading-[18px] font-bold text-muted-foreground">Click a place on the map and then its star, or paste one copied in the game: Copy Coordinates Hyperlink.</div>
-        )}
-        {gone ? (
-          <div className="mt-1 flex items-center justify-between rounded-[10px] bg-soft px-2.5 py-1.5 text-[13px] font-bold text-muted-foreground">
-            <span className="min-w-0 truncate">Removed {nameOf(gone.place)}</span>
-            <button type="button" onClick={() => (putBack(gone.place, gone.at), setGone(null))} className={cn("flex-none rounded-[8px] px-2 py-0.5 font-extrabold text-accent-foreground hover:bg-accent", FOCUS)}>
-              Undo
-            </button>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      )}
     </Panel>
   );
 }
