@@ -312,7 +312,15 @@ export function Layers({ onClose }: { onClose: () => void }) {
       {tab === "Creatures" || tab === "Resources" ? (
         <label className="mx-2.5 mb-2 flex h-9 flex-none items-center gap-2 rounded-[11px] bg-soft px-3 focus-within:shadow-[inset_0_0_0_1.5px_var(--ring)]">
           <Search className="size-4 text-faint" strokeWidth={2.4} />
-          <input key={tab} autoFocus={matchMedia("(pointer: fine)").matches} value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search" className="min-w-0 flex-1 bg-transparent text-[14px] font-bold outline-none" />
+          <input
+            key={tab}
+            autoFocus={matchMedia("(pointer: fine)").matches}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            aria-label={`Search ${tab.toLowerCase()}`}
+            placeholder={`Search ${tab.toLowerCase()}`}
+            className="min-w-0 flex-1 bg-transparent text-[14px] font-bold outline-none placeholder:text-faint"
+          />
         </label>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2.5">

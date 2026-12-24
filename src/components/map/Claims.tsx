@@ -100,8 +100,9 @@ export function Claims({ onPick, onClose }: { onPick: (e: number, n: number) => 
             autoFocus={matchMedia("(pointer: fine)").matches}
             value={typed}
             onChange={(e) => ask({ typed: e.target.value })}
-            aria-label="Search"
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-bold outline-none"
+            aria-label="Search claims"
+            placeholder="Search claims"
+            className="min-w-0 flex-1 bg-transparent text-[14px] font-bold outline-none placeholder:text-faint"
           />
         </label>
         <div className="mt-2 flex flex-wrap gap-1.5">

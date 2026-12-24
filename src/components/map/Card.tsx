@@ -1,4 +1,4 @@
-import { Check, Copy, Crosshair, Sailboat, Star, Trash2, UserPlus, X } from "lucide-react";
+import { Check, Copy, Crosshair, Sailboat, Star, Trash2, UserPlus, X, type LucideIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { HitIcon, StarIcon } from "./icons.tsx";
 import { floating, Small } from "./parts.tsx";
@@ -96,6 +96,8 @@ function CopyLink({ e, n }: { e: number; n: number }) {
   return <Small icon={copied ? Check : Copy} label={copied ? "Copied" : "Copy"} tip onClick={() => void navigator.clipboard.writeText(linkTo(e, n)).then(() => setCopied(true))} />;
 }
 
+const GoldStar = ((props) => <Star {...props} fill={STAR.fill} stroke={STAR.edge} />) as LucideIcon;
+
 /** The place clicked and what is there, beside it as the map moves. */
 export function Card() {
   const pin = useWatched(getMap().pin);
@@ -125,10 +127,12 @@ function Opened({ pin }: { pin: Pin }) {
   }, [map, pin]);
 
   const { at: mine } = useWatched(map.mine);
-  const [naming, setNaming] = useState(false);
+  /** The name there was when another began to be written. */
+  const [before, setBefore] = useState<string | null>(null);
   const place = { e: Math.round(pin.e), n: Math.round(pin.n) };
   const kept = useWatched(saved).find((p) => same(p, place));
   const brought = useWatched(offered).find((p) => same(p, place));
+  const naming = kept && before !== null;
   const heading = naming ? "" : kept?.name || brought?.name;
   const hits = pin.hits.filter((h) => h.what !== "star" || !same(h, place));
   /** What a name begins with: what is there, but nobody who happens to be. */
@@ -136,13 +140,28 @@ function Opened({ pin }: { pin: Pin }) {
     const there = pin.hits.filter((h) => h.what !== "star" && h.what !== "person");
     return kept?.name ?? brought?.name ?? (there.length ? endOf(pin.e, pin.n, there).name : "");
   }
+  const call = (name: string) => save({ ...place, name });
+  /** Kept at once, as a browser keeps a bookmark; the name can be written after. */
+  function star() {
+    const name = called();
+    if (!kept) call(name);
+    setBefore(naming ? before : name);
+  }
   const sail = () => {
-    sailing.sailTo(endOf(pin.e, pin.n, pin.hits));
+    const end = endOf(pin.e, pin.n, pin.hits);
+    sailing.sailTo({ ...end, name: kept?.name || end.name });
     map.close();
   };
 
   return (
-    <div ref={box} role="dialog" aria-label="Place" className={cn(floating, "invisible absolute top-0 left-0 z-10 w-[268px] max-w-[calc(100%-16px)] p-3")}>
+    <div
+      ref={box}
+      role="dialog"
+      aria-label="Place"
+      // A button pressed while a name is written leaves the field as it is, or the card would move from under the pointer.
+      onMouseDown={(e) => (e.target as Element).closest("button") && e.preventDefault()}
+      className={cn(floating, "invisible absolute top-0 left-0 z-10 w-[268px] max-w-[calc(100%-16px)] p-3")}
+    >
       {heading ? (
         <h2 className="mb-0.5 flex items-center gap-1.5 text-[16px] leading-[21px] font-black">
           <StarIcon kept={!!kept} size={17} />
@@ -154,28 +173,15 @@ function Opened({ pin }: { pin: Pin }) {
           {Math.round(pin.n)}, {Math.round(pin.e)}
         </span>
         <CopyLink e={pin.e} n={pin.n} />
-        <button
-          type="button"
-          aria-label={kept ? "Saved" : "Save this place"}
-          aria-pressed={!!kept}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setNaming(!naming)}
-          className="grid size-7 flex-none place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-track hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Star className="size-[17px]" strokeWidth={2.4} {...(kept ? { fill: STAR.fill, stroke: STAR.edge } : {})} />
-        </button>
+        <Small icon={kept ? GoldStar : Star} label={kept ? "Saved" : "Save this place"} tip onClick={star} />
         <span className="ml-auto">
           <Small icon={X} label="Close" onClick={() => map.close()} />
         </span>
       </div>
       {naming ? (
         <div className="mt-1.5 mb-2 flex items-center gap-1">
-          <NameInput name={called()} label="A name for this place" onDone={(name) => (setNaming(false), name !== null && save({ ...place, name }))} />
-          {kept ? (
-            <span onMouseDown={(e) => e.preventDefault()}>
-              <Small icon={Trash2} label="Remove it" onClick={() => (setNaming(false), forget(kept))} />
-            </span>
-          ) : null}
+          <NameInput name={before} label="A name for this place" onType={call} onDone={(name) => (call(name ?? before), setBefore(null))} />
+          <Small icon={Trash2} label="Remove it" tip onClick={() => (forget(kept), setBefore(null))} />
         </div>
       ) : null}
       {mine ? <div className="mb-2 text-[12.5px] font-bold text-muted-foreground">{whereTo(...mine, pin.e, pin.n)} of you</div> : null}

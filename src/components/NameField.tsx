@@ -55,9 +55,10 @@ export function NameField({ label, without, onPick, onDone }: Props) {
         }}
         onKeyDown={key}
         aria-label={label}
+        placeholder={label}
         autoComplete="off"
         spellCheck={false}
-        className="h-8 w-full rounded-[9px] bg-card px-2.5 text-[14px] font-bold outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ring)]"
+        className="h-8 w-full rounded-[9px] bg-card px-2.5 text-[14px] font-bold outline-none placeholder:text-faint focus:shadow-[inset_0_0_0_1.5px_var(--ring)]"
       />
       {found.map((name, i) => (
         <button

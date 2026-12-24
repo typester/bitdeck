@@ -120,7 +120,7 @@ export default function MapPage() {
   useEffect(() => {
     // The card first, then the panel.
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       if (map.pin.get()) map.close();
       else flip(null);
     };

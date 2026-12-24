@@ -12,8 +12,15 @@ import { getMap } from "#map/view.ts";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-/** A name being written: Enter keeps it, Escape leaves it. */
-export function NameInput({ name, onDone, label }: { name: string; onDone: (name: string | null) => void; label: string }) {
+interface NameInputProps {
+  name: string;
+  label: string;
+  onType?: (name: string) => void;
+  onDone: (name: string | null) => void;
+}
+
+/** A name being written: Enter or leaving the field keeps it, Escape does not. */
+export function NameInput({ name, label, onType, onDone }: NameInputProps) {
   const [typed, setTyped] = useState(name);
   return (
     <input
@@ -21,10 +28,11 @@ export function NameInput({ name, onDone, label }: { name: string; onDone: (name
       value={typed}
       maxLength={LONGEST}
       onFocus={(e) => e.target.select()}
-      onChange={(e) => setTyped(e.target.value)}
+      onChange={(e) => (setTyped(e.target.value), onType?.(e.target.value))}
       onKeyDown={(e) => {
         // Safari has the Enter that ends a composition come after it, as key 229.
-        if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) onDone(typed.trim());
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") onDone(typed.trim());
         else if (e.key === "Escape") {
           e.preventDefault();
           onDone(null);
@@ -32,9 +40,10 @@ export function NameInput({ name, onDone, label }: { name: string; onDone: (name
       }}
       onBlur={() => onDone(typed.trim())}
       aria-label={label}
+      placeholder="Name (optional)"
       autoComplete="off"
       spellCheck={false}
-      className="h-8 w-full min-w-0 rounded-[9px] bg-soft px-2.5 text-[14px] font-extrabold outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ring)]"
+      className="h-8 w-full min-w-0 rounded-[9px] bg-soft px-2.5 text-[14px] font-extrabold outline-none placeholder:font-bold placeholder:text-faint focus:shadow-[inset_0_0_0_1.5px_var(--ring)]"
     />
   );
 }
@@ -124,9 +133,10 @@ export function SavedPlaces({ onOpen, onGo, onSail, onClose }: SavedPlacesProps)
             }}
             onKeyDown={(e) => e.key === "Enter" && there.length > 0 && open(typed)}
             aria-label="A name, or a place copied in the game"
+            placeholder="Search, or paste a place"
             autoComplete="off"
             spellCheck={false}
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-bold outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[14px] font-bold outline-none placeholder:text-faint"
           />
           <Small icon={ClipboardPaste} label="Paste a place copied in the game" tip onClick={() => void paste()} />
         </label>
