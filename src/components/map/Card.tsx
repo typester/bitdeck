@@ -1,10 +1,11 @@
-import { Check, Copy, Crosshair, Sailboat, Star, Trash2, UserPlus, X, type LucideIcon } from "lucide-react";
+import { Check, Copy, Crosshair, RotateCw, Sailboat, Star, Trash2, UserPlus, X, type LucideIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { HitIcon, StarIcon } from "./icons.tsx";
 import { floating, Small } from "./parts.tsx";
 import { NameInput } from "./SavedPlaces.tsx";
 import { useWatched } from "#lib/watched.ts";
-import { lookUpAll } from "#data/players.ts";
+import { useTask, waiting } from "#lib/wait.ts";
+import { lookUp } from "#data/players.ts";
 import { count } from "#format.ts";
 import { cn } from "#lib/utils.ts";
 import { whereTo } from "#map/hex.ts";
@@ -54,11 +55,6 @@ export function Hits({ hits, more, full = false }: { hits: Hit[]; more: number; 
   const me = useWatched(map.me);
   const watched = (id: string) => id === me?.id || tracked.some((t) => t.id === id && t.shown);
 
-  async function add(h: Hit) {
-    const held = (await lookUpAll([h.name]).catch(() => null))?.get(h.name.toLowerCase());
-    if (held) track({ id: held.entityId, identity: held.identity, name: h.name });
-  }
-
   return (
     <ul className="flex flex-col gap-[5px]">
       {hits.map((h, i) => (
@@ -80,7 +76,7 @@ export function Hits({ hits, more, full = false }: { hits: Hit[]; more: number; 
               {watched(h.person) ? (
                 <Small icon={Crosshair} label={`Follow ${h.name}`} tip on={follow === h.person} onClick={() => change({ follow: follow === h.person ? null : h.person! })} />
               ) : (
-                <Small icon={UserPlus} label={`Track ${h.name}`} tip onClick={() => void add(h)} />
+                <Track name={h.name} />
               )}
             </span>
           ) : null}
@@ -88,6 +84,19 @@ export function Hits({ hits, more, full = false }: { hits: Hit[]; more: number; 
       ))}
       {more ? <li className="pl-[26px] text-[12.5px] font-bold text-muted-foreground">+{more} more</li> : null}
     </ul>
+  );
+}
+
+function Track({ name }: { name: string }) {
+  const { wait, run } = useTask(true);
+  const [busy, failed] = [waiting(wait), wait === "failed"];
+  const find = async () => (await lookUp(name)) ?? Promise.reject(new Error("no such name"));
+  const add = () => run(find, (p) => track({ id: p.entityId, identity: p.identity, name }));
+  return (
+    <span className="flex items-center">
+      {failed ? <span className="text-[12.5px] text-bad">No answer</span> : null}
+      <Small icon={failed ? RotateCw : UserPlus} label={busy ? `Looking for ${name}` : failed ? "Try again" : `Track ${name}`} tip busy={busy} onClick={add} />
+    </span>
   );
 }
 

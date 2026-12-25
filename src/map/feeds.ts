@@ -7,7 +7,7 @@ import type { TableUpdate } from "#relay/protocol.ts";
 import { RELAYS } from "#relay/relays.ts";
 import { shapesFor } from "#relay/schema.ts";
 import { guessed, MOST, nextNear, planOf, type Near, type Plan } from "./limits.ts";
-import type { Ask, Marks, Places, Told, Wanted } from "./messages.ts";
+import type { Ask, Marks, Places, Told, Waiting, Wanted } from "./messages.ts";
 import { unpacked } from "./files.ts";
 import { People } from "./people.ts";
 import { PLACE_QUERIES, PLACE_TABLES, readPlaces } from "./places.ts";
@@ -87,6 +87,8 @@ export class Feeds {
   private file: Promise<unknown> | null = null;
   private asleep = false;
   private tickedAt = Date.now();
+  private waited = "";
+  private heard = 0;
 
   constructor(
     private readonly clock: () => number,
@@ -96,6 +98,8 @@ export class Feeds {
   }
 
   ask(ask: Ask) {
+    this.heard += 1;
+    this.waited = "";
     if (ask.type === "regions") {
       this.wanted = ask.regions;
       if (ask.close !== this.close) {
@@ -154,6 +158,27 @@ export class Feeds {
       }
       Object.assign(dirty, { creatures: false, players: false, resources: false, creatureCounts: false, resourceCounts: false });
     }
+    const waiting = this.waiting();
+    const text = JSON.stringify(waiting);
+    if (text !== this.waited) this.tell({ type: "waiting", heard: this.heard, ...waiting });
+    this.waited = text;
+  }
+
+  /** What the regions on screen have not answered yet. */
+  private waiting(): Waiting {
+    if (this.asleep) return { creatures: false, players: false, resources: [] };
+    const regions = [...this.regions];
+    const unread = this.wanted.some((id) => !this.regions.has(id));
+    const moving = unread || regions.some(([, { live }]) => live?.waiting);
+    const standing = new Set(unread ? this.resources.map((r) => r.id) : regions.flatMap(([id, { plan }]) => [...plan.unknown, ...this.unanswered(id)]));
+    if (this.near?.socket.waiting) for (const k of this.near.kinds.split(",")) standing.add(Number(k));
+    return { creatures: moving && this.creatures.size > 0, players: moving && this.others && this.close, resources: [...standing].sort((a, b) => a - b) };
+  }
+
+  /** The kinds of resource a region was asked for and has not told of. */
+  private unanswered(id: number): number[] {
+    const asked = this.lines.get(id)?.unanswered() ?? [];
+    return asked.filter((name) => /^[\d,]+$/.test(name)).flatMap((name) => name.split(",").map(Number));
   }
 
   private sockets(): { again(): void }[] {

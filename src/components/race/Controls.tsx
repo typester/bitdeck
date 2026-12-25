@@ -1,11 +1,13 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Columns3, GripVertical, Plus, Rows3, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { Busy } from "#components/Busy.tsx";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "#components/ui/select.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip.tsx";
 import { getRace } from "#race/board.ts";
 import type { PlayerChip } from "#race/ranking.ts";
-import { useNameSuggestions } from "#data/names.ts";
+import { readyNames, useNames } from "#data/names.ts";
+import { waiting } from "#lib/wait.ts";
 import type { Skill } from "#race/descs.ts";
 import { WINDOWS, type WindowMinutes } from "#race/rate.ts";
 import { cn } from "#lib/utils.ts";
@@ -83,7 +85,8 @@ function AddPlayer({
   const [highlighted, setHighlighted] = useState<string | undefined>(undefined);
   const popup = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLLabelElement>(null);
-  const suggestions = useNameSuggestions(text, onBoard);
+  const { found, wait } = useNames(text, onBoard);
+  const suggestions = found.map((p) => p.name);
   const add = (raw: string) => {
     const names = raw.split(/[\s,]+/).filter(Boolean);
     if (!names.length) return;
@@ -115,6 +118,7 @@ function AddPlayer({
             // The list's hidden Dismiss button sits inside this label while open, and would name the field.
             aria-label="Add a player"
             disabled={full}
+            onFocus={readyNames}
             onKeyDown={(e) => {
               // Enter on a highlighted name is the list's: it comes back as an item press.
               if ((e.key === "Enter" && highlighted === undefined) || e.key === ",") {
@@ -130,6 +134,7 @@ function AddPlayer({
             enterKeyHint="done"
             className="min-w-0 flex-1 bg-transparent text-[13.5px] font-extrabold text-foreground outline-none placeholder:font-bold placeholder:text-faint"
           />
+          {waiting(wait) ? <Busy label="Looking for names" className="text-primary" /> : null}
         </label>
         {suggestions.length ? (
           <Autocomplete.Portal>

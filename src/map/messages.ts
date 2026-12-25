@@ -93,6 +93,15 @@ export interface Whereabouts {
   /** In a building or a cave. */
   inside: boolean;
   toward: [number, number] | null;
+  /** Nobody has said yet where they are. */
+  sought: boolean;
+}
+
+/** What was asked for and has not come yet: the kinds of resource by number. */
+export interface Waiting {
+  creatures: boolean;
+  players: boolean;
+  resources: number[];
 }
 
 export interface Square {
@@ -110,6 +119,8 @@ export type Told =
   | { type: "near"; square: Square | null; kinds: number[] }
   | ({ type: "places" } & Places)
   | { type: "person"; person: Whereabouts }
+  /** `heard`: how many asks had come by then, so that the page knows whether its last is among them. */
+  | ({ type: "waiting"; heard: number } & Waiting)
   /** The claims the character has stood on, in every region. */
   | { type: "known"; claims: string[] }
   /** How many things each claim's market sells, and buys. */

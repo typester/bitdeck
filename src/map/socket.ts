@@ -140,8 +140,9 @@ export type Sort = "busy" | "quiet" | "once";
 
 /** One question, and what changes of its answer. */
 export class Socket extends Connection {
-  /** The number of the last question. */
+  /** The number of the last question, and of the last answered. */
   private asked = 0;
+  private answered = 0;
 
   constructor(
     module: string,
@@ -150,6 +151,11 @@ export class Socket extends Connection {
     private readonly sort: Sort = "quiet",
   ) {
     super(module, heard, sort === "busy");
+  }
+
+  /** What was asked last has no answer yet. */
+  get waiting(): boolean {
+    return this.answered !== this.asked || !this.asked;
   }
 
   /** Asks for something else on the same connection: it takes the place of what was asked for. */
@@ -166,6 +172,7 @@ export class Socket extends Connection {
   protected take({ tables, request }: Answer) {
     // To what was asked before: the answer to the last is still to come.
     if (request !== undefined && request !== this.asked) return { wanted: false, more: true };
+    this.answered = this.asked;
     if (this.sort === "once") this.close();
     this.heard.first(tables);
     return { wanted: true, more: false };
@@ -195,6 +202,11 @@ export class Several extends Connection {
     for (const [name, { done }] of this.held) if (!done && !questions.has(name)) this.letGo(name);
     for (const [name, queries] of questions) if (!this.held.has(name)) this.hold(name, queries);
     this.rest();
+  }
+
+  /** The questions with no answer yet, by their names. */
+  unanswered(): string[] {
+    return [...this.waiting.values()];
   }
 
   /** The first answer alone. */

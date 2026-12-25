@@ -20,12 +20,14 @@ import { drawOver, type Winds } from "./over.ts";
 import { offer, offered, same, saved, type Saved } from "./saved.ts";
 import { change, keepCamera, lastCamera, settings, type Seen } from "./settings.ts";
 import { levelOf, spotsAt, type Level, type Spot } from "./spots.ts";
-import { statusOf, type Mine, type Status } from "./status.ts";
+import { awayAt, statusOf, type Mine, type Status } from "./status.ts";
 
 /** All the regions there are, from so far out that a window shows them all (`fit`). */
 const START: Camera = { e: 6400, n: 6400, scale: 0 };
 /** Close enough to see a town's paving. */
 const NEAR_BY = Math.max(2, 3 / devicePixelRatio);
+/** So close to a character: the lines between the tiles show on any screen (`gridAlpha`), and the paving. */
+const beside = () => Math.max(8, 16 / devicePixelRatio);
 /** From this width on the voyage's card lies beside its way, and takes so much. */
 const [WIDE, VOYAGE] = [900, 360];
 /** Between two arrows of the wind, in pixels, about. */
@@ -52,6 +54,8 @@ export interface Pointed {
   hits: Hit[];
 }
 
+export type Without = Record<"ground" | "wind" | "kinds", "no" | "busy" | "failed">;
+
 export class MapView {
   readonly pin = new Watched<Pin | null>(null);
   readonly pointed = new Watched<Pointed | null>(null);
@@ -62,6 +66,8 @@ export class MapView {
   readonly mine = new Watched<Mine>({ at: null, region: null });
   /** The time to the minute, for what is told as so long ago. */
   readonly minute = new Watched(minuteNow());
+  /** What the map is still without: the ground in the middle of the view, the wind, the kinds to pick from. */
+  readonly without = new Watched<Without>({ ground: "busy", wind: "no", kinds: "busy" });
   /** False where the browser cannot draw it. */
   readonly drawable: boolean;
   readonly live = new MapLive((layer, region) => this.heard(layer, region));
@@ -97,6 +103,8 @@ export class MapView {
   private winds: Winds | null = null;
   private blowing = "";
   private shownWhole = "";
+  /** Whoever is followed is gone close to, once it is known where they are. */
+  private nearing = false;
 
   constructor() {
     for (const c of [this.canvas, this.over]) c.className = "absolute inset-0 size-full";
@@ -121,7 +129,7 @@ export class MapView {
     for (const stars of [saved, offered]) stars.subscribe(() => this.redraw());
     this.live.people.subscribe(() => this.sight());
     if (me.get() && !lastCamera()) {
-      this.camera.set({ ...START, scale: NEAR_BY });
+      this.nearing = true;
       change({ follow: me.get()!.id });
     }
     document.addEventListener("visibilitychange", () => this.rest());
@@ -136,8 +144,10 @@ export class MapView {
   private async readKinds() {
     try {
       this.kinds.set(await loadKinds());
+      this.lack({ kinds: "no" });
       this.chosen();
     } catch {
+      this.lack({ kinds: "failed" });
       setTimeout(() => void this.readKinds(), AGAIN_MS);
     }
   }
@@ -151,11 +161,17 @@ export class MapView {
     this.redraw();
   }
 
+  private lack(over: Partial<Without>) {
+    const held = this.without.get();
+    const next = { ...held, ...over };
+    if (next.ground !== held.ground || next.wind !== held.wind || next.kinds !== held.kinds) this.without.set(next);
+  }
+
   /** Goes to a character just named, and along with them; one taken back is let go. */
   private named() {
     const who = me.get();
+    this.nearing = who !== null;
     change({ follow: who?.id ?? null });
-    if (who && this.camera.get().scale < NEAR_BY) this.camera.set({ ...this.camera.get(), scale: NEAR_BY });
   }
 
   /** Everything on the graphics card, again when the browser took it away. */
@@ -177,15 +193,25 @@ export class MapView {
       if (!this.world.get()) this.live.ask({ type: "world", regions: world.regions.map((r) => r.id), places: world.places });
       this.world.set(world);
       this.ground?.free();
-      this.ground = new Ground(this.gl!, world, () => this.redraw());
+      this.ground = new Ground(this.gl!, world, () => (this.footing(), this.redraw()));
       this.look();
       const { e, n } = this.camera.get();
       const far = (id: number) => Math.hypot(((id - 1) % world.side) + 0.5 - e / world.size, Math.floor((id - 1) / world.side) + 0.5 - n / world.size);
       await this.ground.load(world.regions.map((r) => r.id).sort((a, b) => far(a) - far(b)));
     } catch {
+      if (turn === this.groundTurn) this.footing(true);
       // A newer build has other files, which the page finds by asking for the list again.
       setTimeout(() => turn === this.groundTurn && void this.readGround(), AGAIN_MS);
     }
+  }
+
+  /** Whether there is ground in the middle of the view yet. */
+  private footing(failed = false) {
+    const world = this.world.get();
+    const { e, n } = this.camera.get();
+    const here = world && regionAt(e, n, world.side, world.size);
+    const there = !!world && !!this.ground && (!world.regions.some((r) => r.id === here) || this.ground.has(here!));
+    this.lack({ ground: there ? "no" : failed || this.without.get().ground === "failed" ? "failed" : "busy" });
   }
 
   /** Puts the map in a box on the page, until the returned function takes it out again. */
@@ -290,9 +316,9 @@ export class MapView {
     const me = this.me.get();
     const w = me ? this.whereabouts(me.id) : undefined;
     const last = me && settings.get().seen[me.id];
-    const at: Mine["at"] = w?.path && w.online !== false ? [w.path[2], w.path[3]] : last ? [last.e, last.n] : null;
+    const at: Mine["at"] = w?.path && w.online !== false ? [w.path[2], w.path[3]] : awayAt(w, last ?? null);
     const region = w?.region ?? null;
-    const lost = !at && w?.online === false;
+    const lost = !at && w?.online === false && !w.sought;
     const held = this.mine.get();
     if (String(at) === String(held.at) && region === held.region && lost === !!held.lost) return;
     this.mine.set({ at, region, lost });
@@ -340,10 +366,10 @@ export class MapView {
     const held = this.camera.get();
     const at = follow === null ? null : this.status(follow).at;
     if (!at) return held;
-    const next = { ...held, e: at[0], n: at[1] };
-    if (Math.abs(next.e - held.e) + Math.abs(next.n - held.n) < 1e-4) return held;
-    this.camera.set(next);
-    this.keep();
+    const next = { e: at[0], n: at[1], scale: this.nearing ? Math.max(held.scale, beside()) : held.scale };
+    this.nearing = false;
+    if (Math.abs(next.e - held.e) + Math.abs(next.n - held.n) < 1e-4 && next.scale === held.scale) return held;
+    this.stand(next);
     return next;
   }
 
@@ -428,8 +454,10 @@ export class MapView {
     const key = [...from, step, across, up].join();
     if (key === this.blowing) return;
     this.blowing = key;
+    if (!this.winds) this.lack({ wind: "busy" });
     void sailing.windOver(from, [step, rise], across, up).then((degrees) => {
       if (key !== this.blowing) return;
+      this.lack({ wind: "no" });
       this.winds = { from, step: [step, rise], across, up, degrees };
       this.redraw();
     });
@@ -441,6 +469,7 @@ export class MapView {
     const world = this.world.get();
     if (!world || !this.box || document.visibilityState !== "visible") return;
     const c = this.now();
+    this.footing();
     const now = Date.now();
     const ids = world.regions.map((r) => r.id);
     const close = c.scale >= CLOSE;
@@ -451,6 +480,7 @@ export class MapView {
     const { regions } = this;
     const key = `${next.join()}${close ? " close" : ""}`;
     if (key !== regions.next) Object.assign(regions, { next: key, since: now });
+    this.live.move(regions.next !== regions.live);
     if (regions.next !== regions.live && (!regions.live || now - regions.since >= SETTLE_MS)) {
       regions.live = regions.next;
       this.live.ask({ type: "regions", regions: next, close });
@@ -463,13 +493,19 @@ export class MapView {
     this.keeping = setTimeout(() => keepCamera(this.camera.get()), 400);
   }
 
-  private moveTo(camera: Camera) {
+  private stand(camera: Camera) {
+    if (camera.scale >= CLOSE && !this.regions.live.endsWith("close")) this.live.move(true);
     this.camera.set(camera);
     this.keep();
+  }
+
+  private moveTo(camera: Camera) {
+    this.stand(camera);
     this.redraw();
   }
 
   zoom(by: number, x = this.size.width / 2, y = this.size.height / 2) {
+    this.nearing = false;
     const { width, height } = this.size;
     const at: [number, number] = settings.get().follow === null ? [x, y] : [width / 2, height / 2];
     this.moveTo(zoomed(this.now(), this.size, ...at, by, leastScale(this.size, this.world.get()?.size ?? 2560)));
@@ -478,6 +514,7 @@ export class MapView {
   /** A drag lets go of whoever was followed. */
   private pan(dx: number, dy: number) {
     const c = this.now();
+    this.nearing = false;
     if (settings.get().follow !== null) change({ follow: null });
     const [e, n] = toTiles(c, this.size, this.size.width / 2 - dx, this.size.height / 2 - dy);
     this.moveTo({ ...c, e, n });

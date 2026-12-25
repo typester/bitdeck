@@ -181,7 +181,7 @@ describe("the badges", () => {
 
 describe("a character watched", () => {
   const from = { at: [0, 0] as [number, number], region: 14, regionName: (r: number) => `Region ${r}` };
-  const there = (over: Partial<Whereabouts> = {}): Whereabouts => ({ id: "7", region: 14, online: true, path: [100, 0, 100, 0, 0, 0], inside: false, toward: null, ...over });
+  const there = (over: Partial<Whereabouts> = {}): Whereabouts => ({ id: "7", region: 14, online: true, path: [100, 0, 100, 0, 0, 0], inside: false, toward: null, sought: false, ...over });
   const text = (w: Whereabouts | undefined, last: { e: number; n: number; at: number } | null = null) => statusOf(w, last, from, 0, 10 * 60_000).text;
 
   it("is so far away, inside, or in another region", () => {
@@ -198,10 +198,11 @@ describe("a character watched", () => {
     expect(statusOf(there({ path: null }), seen, from, 0, 0).at).toBeNull();
   });
 
-  it("is where they were last seen once signed out, whatever row of theirs is left", () => {
+  it("is where they were last seen once signed out, or else where the relays have them sign out", () => {
     const away = there({ online: false });
     expect(statusOf(away, { e: 5, n: 6, at: 60_000 }, from, 0, 10 * 60_000)).toEqual({ at: [5, 6], inside: false, away: true, text: "Offline · 9 min ago" });
-    expect(statusOf(away, null, from, 0, 0).at).toBeNull();
+    expect(statusOf(away, null, from, 0, 0)).toEqual({ at: [100, 0], inside: false, away: true, text: "Offline" });
+    expect(statusOf({ ...away, path: null }, null, from, 0, 0).at).toBeNull();
     expect([10_000, 3 * 3600_000, 72 * 3600_000].map(ago)).toEqual(["just now", "3 h ago", "3 d ago"]);
   });
 });

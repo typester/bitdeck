@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { Busy } from "#components/Busy.tsx";
 import { useWatched } from "#lib/watched.ts";
 import { count } from "#format.ts";
 import { cn } from "#lib/utils.ts";
@@ -56,14 +58,15 @@ export function Sorts({ sorts, names }: { sorts: Sort[]; names: ReadonlyMap<numb
   const over = useWatched(getMap().live.over);
   const shown = new Set(picks.filter((p) => p.shown).map((p) => p.key));
   const many = new Set([...over.values()].flat());
-  const told = (kind: Kind | null, i: number) => {
+  const told = (kind: Kind | null, i: number): { key: string; text: ReactNode }[] => {
     if (!kind || !shown.has(kind.key)) return [];
+    const say = (text: ReactNode) => [{ key: kind.key, text }];
     // Those shown in the dashed square alone are not counted.
     const counts = kind.ids.filter((id) => !many.has(id)).map((id) => resources.get(id));
-    if (counts.includes(undefined)) return `T${i + 1} …`;
+    if (counts.includes(undefined)) return say(<>T{i + 1} <Busy label="Counting" className="text-primary" /></>);
     const sum = counts.reduce<number>((a, b) => a + b!, 0);
-    if (counts.length === kind.ids.length) return `T${i + 1} ${count(sum)}`;
-    return `T${i + 1} ${sum ? `${count(sum)}+` : "nearby"}`;
+    if (counts.length === kind.ids.length) return say(`T${i + 1} ${count(sum)}`);
+    return say(`T${i + 1} ${sum ? `${count(sum)}+` : "nearby"}`);
   };
   // On a phone the tiers go under the name.
   return (
@@ -77,8 +80,8 @@ export function Sorts({ sorts, names }: { sorts: Sort[]; names: ReadonlyMap<numb
               {counts.length ? (
                 <span className="flex flex-wrap gap-x-2 pb-0.5 text-[11.5px] leading-[13px] font-bold text-muted-foreground tabular-nums max-sm:justify-end">
                   {counts.map((c) => (
-                    <span key={c} className="whitespace-nowrap">
-                      {c}
+                    <span key={c.key} className="whitespace-nowrap">
+                      {c.text}
                     </span>
                   ))}
                 </span>

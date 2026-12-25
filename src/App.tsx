@@ -1,4 +1,5 @@
 import { Activity, lazy, Suspense, useEffect, useState } from "react";
+import { Busy } from "#components/Busy.tsx";
 import { Header } from "#components/Header.tsx";
 import { TooltipProvider } from "#components/ui/tooltip.tsx";
 import { useWatched } from "#lib/watched.ts";
@@ -27,7 +28,13 @@ export function App() {
           const Content = PAGES[p];
           return (
             <Activity key={p} mode={p === now ? "visible" : "hidden"}>
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <div className="grid min-h-60 flex-1 place-items-center text-primary">
+                    <Busy label="Loading" />
+                  </div>
+                }
+              >
                 <Content />
               </Suspense>
             </Activity>

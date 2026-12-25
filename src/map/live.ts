@@ -2,7 +2,8 @@
 
 import { Watched } from "#lib/watched.ts";
 import { links } from "#links.ts";
-import type { Ask, Layer, Marks, Places, Square, Told, Whereabouts } from "./messages.ts";
+import { Awaited } from "./awaited.ts";
+import type { Ask, Layer, Marks, Places, Square, Told, Waiting, Whereabouts } from "./messages.ts";
 // In the page's own script: an open page of an older build could not find a file of its own any more.
 import MapWorker from "./worker.ts?worker&inline";
 
@@ -46,6 +47,8 @@ export class MapLive {
   /** By region, the kinds it has too many of. */
   readonly over = new Watched<ReadonlyMap<number, number[]>>(new Map());
   readonly orders = new Watched<ReadonlyMap<string, Orders>>(new Map());
+  /** What has been asked for and is not here yet. */
+  readonly waiting = new Watched<Waiting>({ creatures: true, players: true, resources: [] });
   /** Null while nothing live is asked for. */
   readonly info = links.map;
   /** Until when something glides. */
@@ -54,6 +57,7 @@ export class MapLive {
   private readonly worker = new MapWorker({ name: String(performance.timeOrigin) });
   private readonly tallies = { creatures: new Map<number, [number, number][]>(), resources: new Map<number, [number, number][]>() };
   private counting = false;
+  private readonly awaited = new Awaited();
   private readonly ordersAt = new Map<number, number>();
 
   /** `changed` is told what to draw anew: a layer's marks in a region, or else something of the rest. */
@@ -63,6 +67,18 @@ export class MapLive {
 
   ask(ask: Ask) {
     this.worker.postMessage(ask);
+    this.awaited.asked(ask);
+    this.await();
+  }
+
+  /** The view has moved on, or rests where its regions are asked for. */
+  move(on: boolean) {
+    if (this.awaited.moved(on)) this.await();
+  }
+
+  private await() {
+    const next = this.awaited.now();
+    if (JSON.stringify(next) !== JSON.stringify(this.waiting.get())) this.waiting.set(next);
   }
 
   /** What a region's markets hold, no older than ten minutes. */
@@ -101,6 +117,10 @@ export class MapLive {
         this.people.set(new Map(this.people.get()).set(told.person.id, told.person));
         this.moving = clock() + GLIDE_S;
         return this.changed(null, 0);
+      case "waiting":
+        this.awaited.told(told, told.heard);
+        // What has come is counted first: until then its number would be a wrong one.
+        return this.count();
       case "known":
         this.known.set(new Set(told.claims));
         return this.changed(null, 0);
@@ -125,6 +145,7 @@ export class MapLive {
       const players = [...this.marks.players.values()];
       const run = (kind: number) => players.reduce((n, m) => n + (m.runs.find((r) => r[0] === kind)?.[2] ?? 0), 0);
       this.counts.set({ creatures: sum(this.tallies.creatures), resources: sum(this.tallies.resources), others: run(0) });
+      this.await();
     }, COUNT_MS);
   }
 }
