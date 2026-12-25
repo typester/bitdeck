@@ -292,10 +292,11 @@ export class MapView {
     const last = me && settings.get().seen[me.id];
     const at: Mine["at"] = w?.path && w.online !== false ? [w.path[2], w.path[3]] : last ? [last.e, last.n] : null;
     const region = w?.region ?? null;
+    const lost = !at && w?.online === false;
     const held = this.mine.get();
-    if (String(at) === String(held.at) && region === held.region) return;
-    this.mine.set({ at, region });
-    sailing.here(at, region);
+    if (String(at) === String(held.at) && region === held.region && lost === !!held.lost) return;
+    this.mine.set({ at, region, lost });
+    sailing.here(at, region, lost);
   }
 
   private status(id: string): Status {

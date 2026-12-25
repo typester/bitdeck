@@ -73,11 +73,16 @@ class Sailing {
   private worker: Worker | null = null;
   private id = 0;
   private at: Place | null = null;
+  private lost = false;
   private region: number | null = null;
   private told = 0;
   private telling: ReturnType<typeof setTimeout> | undefined;
-  private readonly winds = new Map<number, (degrees: Float32Array) => void>();
+  /** Who asked for the wind last. */
+  private wind: { id: number; told: (degrees: Float32Array) => void } | null = null;
   private asked = 0;
+  /** What waits while the planner is at work, of each kind the newest alone: a boat moves on faster than a way is worked out. */
+  private readonly waiting = new Map<PlannerAsk["type"], PlannerAsk>();
+  private busy = false;
 
   constructor() {
     me.subscribe(() => {
@@ -121,34 +126,42 @@ class Sailing {
     keep(VOYAGE_KEY, null);
   }
 
-  /** Where the character is, as the map hears of it. */
-  here(at: Place | null, region: number | null) {
+  /** Where the character is, as the map hears of it. `lost`: signed out, and never seen in this browser. */
+  here(at: Place | null, region: number | null, lost = false) {
     const first = !this.at;
-    this.at = at;
+    Object.assign(this, { at, lost });
     if (region !== null && region !== this.region) {
       this.region = region;
       void this.readSailor();
     }
     const v = this.voyage.get();
-    if (!v || v.from || !at) return;
-    if (first || !v.way) return this.start(v);
-    // Where it stops is told too, however soon after the last word.
+    if (!v || v.from) return;
+    if (!at) {
+      if (lost) this.picking.set(true);
+      return;
+    }
+    if (first) {
+      this.picking.set(false);
+      return this.start(v);
+    }
+    // Where it stops is told too, however soon after the last word. It waits for a way still worked out: begun anew at every
+    // step, none would ever be done.
     this.telling ??= setTimeout(() => this.tellPlace(), Math.max(0, this.told + EVERY_MS - Date.now()));
   }
 
   private tellPlace() {
     this.telling = undefined;
     const v = this.voyage.get();
-    if (!v?.way || v.way === "none" || v.from || !this.at) return;
+    if (!v || v.way === "none" || v.from || !this.at) return;
     this.told = Date.now();
     this.ask({ type: "at", id: this.id, at: this.at });
   }
 
   /** The wind at the points of a grid, NaN where there is no sea. */
   windOver(from: Place, step: Place, across: number, up: number): Promise<Float32Array> {
-    return new Promise((resolve) => {
+    return new Promise((told) => {
       const id = ++this.asked;
-      this.winds.set(id, resolve);
+      this.wind = { id, told };
       this.ask({ type: "winds", id, from, step, across, up });
     });
   }
@@ -158,8 +171,8 @@ class Sailing {
     this.voyage.set(v);
     keep(VOYAGE_KEY, { to: v.to, from: v.from });
     if (!from) {
-      // Whose place is not known yet comes by itself; who has no character says where from.
-      this.picking.set(!me.get());
+      // Whose place is not known yet comes by itself; who has no character, or one nobody can see, says where from.
+      this.picking.set(!me.get() || this.lost);
       return;
     }
     if (!this.boats.get().length) return void this.readBoats();
@@ -170,6 +183,17 @@ class Sailing {
   }
 
   private ask(ask: PlannerAsk) {
+    // A voyage begins where the boat is.
+    if (ask.type === "sail") this.waiting.delete("at");
+    this.waiting.set(ask.type, ask);
+    this.next();
+  }
+
+  private next() {
+    const [ask] = this.waiting.values();
+    if (this.busy || !ask) return;
+    this.busy = true;
+    this.waiting.delete(ask.type);
     this.worker ??= this.begin();
     this.worker.postMessage(ask);
   }
@@ -177,9 +201,12 @@ class Sailing {
   private begin(): Worker {
     const worker = new PlannerWorker();
     worker.onmessage = ({ data }: MessageEvent<PlannerTold>) => {
+      if (data.type === "done") {
+        this.busy = false;
+        return this.next();
+      }
       if (data.type === "winds") {
-        this.winds.get(data.id)?.(data.degrees);
-        this.winds.delete(data.id);
+        if (data.id === this.wind?.id) this.wind.told(data.degrees);
         return;
       }
       const v = this.voyage.get();

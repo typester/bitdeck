@@ -44,4 +44,6 @@ export type PlannerAsk =
 export type PlannerTold =
   | { type: "way"; id: number; way: Way | null }
   /** Degrees from east toward north, row by row from the south; NaN where there is no sea. */
-  | { type: "winds"; id: number; degrees: Float32Array };
+  | { type: "winds"; id: number; degrees: Float32Array }
+  /** With what it was asked last, whether that had an answer or not. */
+  | { type: "done" };
