@@ -14,17 +14,27 @@ async function load(): Promise<Planner> {
   return new Planner(instance.exports as unknown as Engine, cells, sea);
 }
 
-let loaded: Promise<Planner> | null = null;
+const AGAIN_MS = 5000;
+
+/** Nothing can be told without it: tried again until it is there. */
+async function ready(): Promise<Planner> {
+  for (;;) {
+    try {
+      return await load();
+    } catch (e) {
+      console.error(e);
+      await new Promise((r) => setTimeout(r, AGAIN_MS));
+    }
+  }
+}
+
+const loaded = ready();
 /** The voyage the planner is on. */
-let id = 0;
+let id: number | null = null;
+const tell = (told: PlannerTold) => postMessage(told);
 
 async function answer(ask: PlannerAsk) {
-  loaded ??= load();
-  const planner = await loaded.catch((e: unknown) => {
-    loaded = null;
-    throw e;
-  });
-  const tell = (told: PlannerTold) => postMessage(told);
+  const planner = await loaded;
   const way = (w: Way | null) => tell({ type: "way", id: ask.id, way: w });
   if (ask.type === "winds") tell({ type: "winds", id: ask.id, degrees: planner.winds(ask.from, ask.step, ask.across, ask.up) });
   else if (ask.type === "sail") {
@@ -33,8 +43,8 @@ async function answer(ask: PlannerAsk) {
   } else if (ask.id === id) way(planner.at(ask.at));
 }
 
-// One after another: an answer to where the boat is never comes before the way it is on.
-let queue = Promise.resolve();
-onmessage = ({ data }: MessageEvent<PlannerAsk>) => {
-  queue = queue.then(() => answer(data)).catch((e: unknown) => console.error(e));
-};
+// The page asks one thing at a time, the next once this is done.
+onmessage = ({ data }: MessageEvent<PlannerAsk>) =>
+  void answer(data)
+    .catch((e: unknown) => console.error(e))
+    .finally(() => tell({ type: "done" }));

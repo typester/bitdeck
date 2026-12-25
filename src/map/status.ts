@@ -24,6 +24,8 @@ export function ago(ms: number): string {
 export interface Mine {
   at: [number, number] | null;
   region: number | null;
+  /** Signed out, and never seen in this browser. */
+  lost?: boolean;
 }
 
 type From = Mine & { regionName(region: number): string };

@@ -23,14 +23,18 @@ describe("the boats there are", () => {
 describe("the voyage kept in this browser", () => {
   const kept = new Map<string, string>();
   const KEY = "sail:voyage:v1";
-  async function opened() {
+  /** `slow`: the planner is done with what it was asked only once that is told. */
+  async function opened(slow = false) {
     vi.resetModules();
     const asked: { type: string; to: number[]; from: number[]; boat: object; id: number; at: number[] }[] = [];
     let tell: (told: object) => void = () => {};
     vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
     vi.doMock("#sail/worker.ts?worker", () => ({
       default: class {
-        postMessage = (a: (typeof asked)[number]) => asked.push(a);
+        postMessage = (a: (typeof asked)[number]) => {
+          asked.push(a);
+          if (!slow) queueMicrotask(() => tell({ type: "done" }));
+        };
         set onmessage(heard: (e: object) => void) {
           tell = (data) => heard({ data });
         }
@@ -71,5 +75,59 @@ describe("the voyage kept in this browser", () => {
     await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ type: "sail", from: [1, 2], boat: { ocean: 23, level: 62, boost: 1.05 } }));
     sailing.choose({ boat: 3 });
     expect(asked.at(-1)).toMatchObject({ boat: { ocean: 27, open: 31, wind: 2 } });
+  });
+
+  it("gets its way though the boat moves on faster than one is worked out", async () => {
+    const { sailing, setMe, asked, settle, tell } = await opened(true);
+    setMe({ id: "7", identity: "0x7", name: "Edda" });
+    sailing.here([1, 2], 14);
+    await vi.waitFor(() => expect(sailing.sailor.get()).not.toBeNull());
+    sailing.sailTo({ e: 5, n: 6, name: "There" });
+    await settle();
+    for (let n = 3; n < 9; n++) sailing.here([1, n], 14);
+    expect(asked).toHaveLength(1);
+    tell({ type: "way", id: asked[0].id, way: { there: false, seconds: 60 } });
+    tell({ type: "done" });
+    expect(sailing.voyage.get()?.way).toMatchObject({ seconds: 60 });
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).toMatchObject({ type: "at", id: asked[0].id, at: [1, 8] });
+  });
+
+  it("asks where from for a character signed out and never seen, until they are", async () => {
+    const { sailing, setMe, asked, settle } = await opened();
+    setMe({ id: "7", identity: "0x7", name: "Edda" });
+    sailing.here(null, 14);
+    sailing.sailTo({ e: 5, n: 6, name: "There" });
+    expect(sailing.picking.get()).toBe(false);
+    sailing.here(null, 14, true);
+    expect(sailing.picking.get()).toBe(true);
+    sailing.end();
+    sailing.sailTo({ e: 5, n: 6, name: "There" });
+    expect(sailing.picking.get()).toBe(true);
+    sailing.here([1, 2], 14);
+    expect(sailing.picking.get()).toBe(false);
+    await settle();
+    expect(asked[0]).toMatchObject({ type: "sail", from: [1, 2] });
+  });
+
+  it("has the planner asked one thing at a time, and of each kind the newest alone", async () => {
+    const { sailing, asked, settle, tell } = await opened(true);
+    sailing.sailTo({ e: 5, n: 6, name: "There" });
+    sailing.sailFrom({ e: 1, n: 2, name: "Here" });
+    await settle();
+    const winds: number[] = [];
+    for (let k = 1; k <= 5; k++) {
+      sailing.choose({ level: 50 + k });
+      void sailing.windOver([0, 0], [k, k], 2, 2).then((d) => winds.push(d.length));
+    }
+    expect(asked).toHaveLength(1);
+    tell({ type: "done" });
+    expect(asked.slice(1)).toMatchObject([{ type: "sail", boat: { level: 55 } }]);
+    tell({ type: "done" });
+    expect(asked.slice(2)).toMatchObject([{ type: "winds", step: [5, 5] }]);
+    tell({ type: "winds", id: asked[2].id, degrees: new Float32Array(4) });
+    tell({ type: "done" });
+    await vi.waitFor(() => expect(winds).toEqual([4]));
+    expect(asked).toHaveLength(3);
   });
 });
