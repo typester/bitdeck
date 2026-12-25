@@ -24,14 +24,14 @@ const WORLD = 12_800;
 
 export const same = (a: Pick<Saved, "e" | "n">, b: Pick<Saved, "e" | "n">): boolean => Math.abs(a.e - b.e) < 1 && Math.abs(a.n - b.n) < 1;
 
-/** Whole tiles, a name of a bearable length, each place once. */
-function clean(all: unknown): Saved[] {
+/** Whole tiles in the world, a name of a bearable length, each place once: all that is ever kept or shown. */
+export function clean(all: unknown): Saved[] {
   const out: Saved[] = [];
   for (const p of Array.isArray(all) ? all : []) {
     if (out.length === MOST) break;
-    const { name, e, n } = (p ?? {}) as Record<string, unknown>;
+    const { name, e, n, fixed } = (p ?? {}) as Record<string, unknown>;
     if (typeof name !== "string" || typeof e !== "number" || typeof n !== "number") continue;
-    const place = { name: name.trim().slice(0, LONGEST), e: Math.round(e), n: Math.round(n) };
+    const place: Saved = { name: name.trim().slice(0, LONGEST), e: Math.round(e), n: Math.round(n), ...(fixed === true && { fixed }) };
     if (!(place.e > 0 && place.n > 0 && place.e < WORLD && place.n < WORLD) || out.some((x) => same(x, place))) continue;
     out.push(place);
   }
@@ -72,7 +72,7 @@ const browser: Keeper = {
 };
 export let keeper = browser;
 
-/** Has another keep them, from the first on: what it holds is put into `saved`. */
+/** Has another keep them, from the first on: what it holds is put into `saved`, by `clean`, or one left out there would pass for one let go of. */
 export function keptBy(other: Keeper) {
   keeper = other;
   saved.set([]);

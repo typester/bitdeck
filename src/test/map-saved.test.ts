@@ -40,8 +40,10 @@ describe("kept elsewhere than in the browser", () => {
     const told: [string[], string[]][] = [];
     s.keptBy({ keep: (now, before) => told.push([now.map(s.nameOf), before.map(s.nameOf)]), ordered: false, site: "https://other.test" });
     expect(s.names()).toEqual([]);
-    s.saved.set([{ ...B, fixed: true }]);
+    s.saved.set(s.clean([{ ...B, fixed: true }, { ...B, name: "Again" }, { name: "Nowhere", e: 90_000, n: 50 }]));
+    expect(s.saved.get()).toEqual([{ ...B, fixed: true }]);
     s.save(C);
+    expect(s.saved.get()[0].fixed).toBe(true);
     s.save({ ...C, name: "Sea" });
     s.forget({ ...C });
     expect(told).toEqual([[["B", "C"], ["B"]], [["B", "Sea"], ["B", "C"]], [["B"], ["B", "Sea"]]]);
