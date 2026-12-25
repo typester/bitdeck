@@ -13,8 +13,6 @@ import { heading } from "#sail/course.ts";
 import type { Turn, Way } from "#sail/messages.ts";
 import { sailing } from "#sail/sailing.ts";
 
-const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-
 /** "38 min", "1 h 04 min". */
 export function lasting(seconds: number): string {
   const minutes = Math.round(seconds / 60);
@@ -23,7 +21,7 @@ export function lasting(seconds: number): string {
 }
 
 /** The time so many seconds from now, told again each minute. */
-const arrival = (seconds: number, _minute: number) => CLOCK.format(new Date(Date.now() + seconds * 1000));
+const arrival = (seconds: number, _minute: number) => sailing.clock(Date.now() + seconds * 1000);
 
 /** Fewer tiles on foot than this are not worth a word. */
 const WALK = 25;
@@ -180,7 +178,7 @@ export function VoyageCard() {
   const voyage = useWatched(sailing.voyage);
   const { at: mine } = useWatched(map.mine);
   const minute = useWatched(map.minute);
-  if (!voyage) return null;
+  if (!voyage || voyage.quiet) return null;
   const { to, from } = voyage;
   const at = from ? null : mine;
   const way = voyage.way === "none" ? null : voyage.way;
@@ -233,7 +231,7 @@ export function VoyageCard() {
           On foot: {[walks[0] && `${walks[0]} tiles to the boat`, walks[1] && `${walks[1]} tiles from the landing`].filter(Boolean).join(", ")}
         </div>
       ) : null}
-      {way && !way.there && way.turns.length > 1 ? (
+      {sailing.byHand && way && !way.there && way.turns.length > 1 ? (
         <div className={cn("transition-opacity", voyage.old && "opacity-45")}>
           <Turns way={way} at={at} />
         </div>

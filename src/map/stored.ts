@@ -5,7 +5,7 @@ let opened: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise((resolve, reject) => {
     // One more for each change of what is kept: a new version begins empty.
-    const asked = indexedDB.open("map", 1);
+    const asked = indexedDB.open("map", 4);
     // An open page of an older build holds this up until it moves to this one: until then the map does without.
     asked.onblocked = () => reject(new Error("blocked"));
     asked.onupgradeneeded = () => {

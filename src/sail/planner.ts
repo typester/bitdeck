@@ -26,7 +26,7 @@ export interface Chart {
   row0: number;
 }
 
-/** Seconds that one more turn has to save. */
+/** Seconds that one more turn has to save, for whoever steers by hand. */
 const TURN_S = 20;
 /** Off the way by so many tiles, a boat is shown another from where it is, once that saves so many seconds. */
 const [ASIDE, BETTER_S] = [15, 10];
@@ -38,6 +38,7 @@ const sum = (turns: Turn[], of: "seconds" | "tiles") => turns.reduce((all, t) =>
 export class Planner {
   private way: Way | null = null;
   private to: Place = [0, 0];
+  private turn = TURN_S;
   /** When the wind was last worked out, and when the way was. */
   private blown = 0;
   private headed = 0;
@@ -56,10 +57,10 @@ export class Planner {
   }
 
   /** The quickest way, told once at once and once more with what it saves; null where there is none. */
-  *sail(from: Place, to: Place, { ocean, open, wind, level, boost }: BoatInWind): Generator<Way | null> {
+  *sail(from: Place, to: Place, { ocean, open, wind, level, boost }: BoatInWind, byHand = true): Generator<Way | null> {
     this.blow();
     this.engine.boat(ocean, open, wind, level, boost);
-    Object.assign(this, { to, headed: this.blown });
+    Object.assign(this, { to, headed: this.blown, turn: byHand ? TURN_S : 0 });
     const landing = this.engine.head_for(...to, 1);
     this.way = landing < 0 ? null : this.plan(from, landing, null);
     yield this.way;
@@ -121,7 +122,7 @@ export class Planner {
   }
 
   private turns(from: Place, byWind: number): Turn[] {
-    const count = this.engine.way(...from, TURN_S, byWind);
+    const count = this.engine.way(...from, this.turn, byWind);
     const all = new Float64Array(this.engine.memory.buffer, this.engine.out(), count * 4);
     return Array.from({ length: count }, (_, i) => ({ e: all[i * 4], n: all[i * 4 + 1], seconds: all[i * 4 + 2], tiles: all[i * 4 + 3] }));
   }

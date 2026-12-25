@@ -15,7 +15,7 @@ import { loadKinds, type Kind, type Kinds } from "./kinds.ts";
 import { clock, MapLive } from "./live.ts";
 import { BADGE, HOLE, INK, MARK, RIM } from "./look.ts";
 import { MarkDrawing } from "./marks.ts";
-import { OTHERS, type Layer, type Wanted, type Whereabouts } from "./messages.ts";
+import { OTHERS, type Layer, type Person, type Wanted, type Whereabouts } from "./messages.ts";
 import { drawOver, type Winds } from "./over.ts";
 import { offer, offered, same, saved, type Saved } from "./saved.ts";
 import { change, keepCamera, lastCamera, settings, type Seen } from "./settings.ts";
@@ -30,6 +30,8 @@ const NEAR_BY = Math.max(2, 3 / devicePixelRatio);
 const beside = () => Math.max(8, 16 / devicePixelRatio);
 /** From this width on the voyage's card lies beside its way, and takes so much. */
 const [WIDE, VOYAGE] = [900, 360];
+/** What the map's own buttons take from the right with no panel beside them, on a wide window with room for a name. */
+const TOOLS = { wide: 100, narrow: 64 };
 /** Between two arrows of the wind, in pixels, about. */
 const WINDS_APART = 60;
 /** How close a click takes in what is there, by mouse and by finger, in pixels. */
@@ -56,6 +58,14 @@ export interface Pointed {
 
 export type Without = Record<"ground" | "wind" | "kinds", "no" | "busy" | "failed">;
 
+/** Somebody the site itself looks out for, on the map while signed in. */
+export interface Guest extends Person {
+  name: string;
+  /** What they are, told before how they are. */
+  note: string;
+  colour: string;
+}
+
 export class MapView {
   readonly pin = new Watched<Pin | null>(null);
   readonly pointed = new Watched<Pointed | null>(null);
@@ -64,6 +74,7 @@ export class MapView {
   readonly kinds = new Watched<Kinds | null>(null);
   readonly me = me;
   readonly mine = new Watched<Mine>({ at: null, region: null });
+  readonly guests = new Watched<Guest[]>([]);
   /** The time to the minute, for what is told as so long ago. */
   readonly minute = new Watched(minuteNow());
   /** What the map is still without: the ground in the middle of the view, the wind, the kinds to pick from. */
@@ -125,7 +136,9 @@ export class MapView {
     this.canvas.addEventListener("webglcontextrestored", () => this.begin());
     settings.subscribe(() => this.chosen());
     me.subscribe(() => this.named());
+    this.guests.subscribe(() => (this.watch(), this.again()));
     sailing.voyage.subscribe(() => this.planned());
+    sailing.bound.subscribe(() => this.redraw());
     for (const stars of [saved, offered]) stars.subscribe(() => this.redraw());
     this.live.people.subscribe(() => this.sight());
     if (me.get() && !lastCamera()) {
@@ -156,7 +169,7 @@ export class MapView {
   private planned() {
     const v = sailing.voyage.get();
     const key = v && v.way && v.way !== "none" ? [v.to.e, v.to.n, v.from?.e, v.from?.n].join() : "";
-    if (key && key !== this.shownWhole && v?.way && v.way !== "none") this.showAll([[v.to.e, v.to.n], ...v.way.turns.map((t): [number, number] => [t.e, t.n])]);
+    if (key && key !== this.shownWhole && !v?.quiet && v?.way && v.way !== "none") this.showAll([[v.to.e, v.to.n], ...v.way.turns.map((t): [number, number] => [t.e, t.n])]);
     if (key || !v) this.shownWhole = key;
     this.redraw();
   }
@@ -285,7 +298,9 @@ export class MapView {
   private watch() {
     const me = this.me.get();
     const { tracked } = settings.get();
-    this.askOnce({ type: "people", people: [...(me ? [me] : []), ...tracked.filter((t) => t.id !== me?.id)].map(({ id, identity }) => ({ id, identity })) });
+    const watched = [...(me ? [me] : []), ...tracked.filter((t) => t.id !== me?.id)];
+    const guests = this.guests.get().filter((g) => !watched.some((p) => p.id === g.id));
+    this.askOnce({ type: "people", people: [...watched.map(({ id, identity }) => ({ id, identity })), ...guests.map(({ id, identity }) => ({ id, identity, guest: true }))] });
   }
 
   private heard(layer: Layer | null, region: number) {
@@ -331,13 +346,17 @@ export class MapView {
     return statusOf(this.whereabouts(id), settings.get().seen[id] ?? null, from, clock(), Date.now());
   }
 
-  /** The character, and the tracked ones shown. */
+  /** The character, the tracked ones shown, and the guests signed in. */
   private people() {
     const s = settings.get();
     const me = this.me.get();
+    const tracked = s.tracked.filter((t) => t.shown && t.id !== me?.id);
+    const guests = this.guests.get().filter((g) => g.id !== me?.id && !tracked.some((t) => t.id === g.id) && this.whereabouts(g.id)?.online);
+    const noted = (status: Status, note: string): Status => ({ ...status, text: `${note} · ${status.text}` });
     return [
       ...(me ? [{ id: me.id, name: me.name, colour: s.me, status: this.status(me.id) }] : []),
-      ...s.tracked.filter((t) => t.shown && t.id !== me?.id).map((t) => ({ id: t.id, name: t.name, colour: t.colour, status: this.status(t.id) })),
+      ...tracked.map((t) => ({ id: t.id, name: t.name, colour: t.colour, status: this.status(t.id) })),
+      ...guests.map((g) => ({ id: g.id, name: g.name, colour: g.colour, status: noted(this.status(g.id), g.note) })),
     ];
   }
 
@@ -419,7 +438,7 @@ export class MapView {
     const gliding = [...live.people.get().values()].some((w) => w.path && w.path[4] + w.path[5] > now - 0.1);
     const voyage = sailing.voyage.get();
     this.blow(camera);
-    const next = [camera, s, live.people.get(), live.places.get(), live.near.get(), this.pin.get(), this.world.get(), this.me.get(), voyage, this.winds, saved.get(), offered.get()];
+    const next = [camera, s, live.people.get(), live.places.get(), live.near.get(), this.pin.get(), this.world.get(), this.me.get(), voyage, sailing.bound.get(), this.winds, saved.get(), offered.get()];
     if (!gliding && next.every((x, i) => x === this.shown[i])) return;
     this.shown = next;
     const pin = this.pin.get();
@@ -431,7 +450,8 @@ export class MapView {
       marks: s.size,
       world: this.world.get(),
       people: this.people().map((p) => ({ name: p.id === s.follow && p.id === this.me.get()?.id ? null : p.name, colour: p.colour, status: p.status, toward: this.whereabouts(p.id)?.toward ?? null })),
-      voyage: voyage && { ...voyage, at: mine ?? (voyage.from && [voyage.from.e, voyage.from.n]) },
+      voyage: voyage && { ...voyage, at: mine ?? (voyage.from && [voyage.from.e, voyage.from.n]), marked: sailing.byHand },
+      bound: sailing.bound.get(),
       winds: s.wind ? this.winds : null,
       stars: this.stars(),
       markets: this.spots.filter((x) => x.badge === "market"),
@@ -524,12 +544,14 @@ export class MapView {
   showAll(places: [e: number, n: number][]) {
     if (settings.get().follow !== null) change({ follow: null });
     const { width, height } = this.size;
-    const [left, top] = !sailing.voyage.get() ? [0, 0] : width >= WIDE ? [VOYAGE, 0] : [0, height * 0.42];
+    const voyage = sailing.voyage.get();
+    const [left, top] = !voyage || voyage.quiet ? [0, 0] : width >= WIDE ? [VOYAGE, 0] : [0, height * 0.42];
     const [es, ns] = [places.map((p) => p[0]), places.map((p) => p[1])];
     const [e0, e1, n0, n1] = [Math.min(...es), Math.max(...es), Math.min(...ns), Math.max(...ns)];
-    const [w, h] = [width - left - this.covered - 140, height - top - 110];
+    const right = this.covered || TOOLS[width >= WIDE ? "wide" : "narrow"];
+    const [w, h] = [width - left - right - (width >= WIDE ? 140 : 80), height - top - 110];
     const scale = Math.min(Math.max(Math.min(w / Math.max(e1 - e0, 40), h / Math.max((n1 - n0) * ROW, 40)), leastScale(this.size, this.world.get()?.size ?? 2560)), NEAR_BY * 2);
-    this.moveTo({ e: (e0 + e1) / 2 - (left - this.covered) / 2 / scale, n: (n0 + n1) / 2 + top / 2 / scale / ROW, scale });
+    this.moveTo({ e: (e0 + e1) / 2 - (left - right) / 2 / scale, n: (n0 + n1) / 2 + top / 2 / scale / ROW, scale });
   }
 
   /** To a place, in the middle of what is uncovered and close enough to see a town, with its card open. */

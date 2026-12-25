@@ -120,7 +120,8 @@ export class People {
   private async follow() {
     const known = await this.shapes.region();
     const by = new Map<number, string[]>();
-    for (const w of this.watched.values()) if (w.region !== null) by.set(w.region, [...(by.get(w.region) ?? []), w.id]);
+    const guests = new Set(this.people.filter((p) => p.guest).map((p) => p.id));
+    for (const w of this.watched.values()) if (w.region !== null && (w.online || !guests.has(w.id))) by.set(w.region, [...(by.get(w.region) ?? []), w.id]);
     for (const [r, socket] of this.near) if (!by.has(r)) this.leave(r, socket);
     if (!this.global) return;
     for (const [r, ids] of by) {

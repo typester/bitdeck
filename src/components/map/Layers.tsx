@@ -30,7 +30,7 @@ interface RowProps {
   onDrop?: () => void;
 }
 
-function Row({ lead, name, of, side, below, shown, onShow, onDrop }: RowProps) {
+export function Row({ lead, name, of, side, below, shown, onShow, onDrop }: RowProps) {
   return (
     <div className="flex min-h-9 items-center gap-1 rounded-[10px] px-1 hover:bg-soft">
       {lead}
@@ -58,7 +58,7 @@ function Count({ of, busy }: { of: number; busy: boolean }) {
 const Slot = ({ children }: { children: ReactNode }) => <span className="grid size-7 flex-none place-items-center">{children}</span>;
 
 /** A character's name: a click goes to them and stays with them, another lets go. */
-function Followed({ id, name }: { id: string; name: string }) {
+export function Followed({ id, name }: { id: string; name: string }) {
   const { follow } = useWatched(settings);
   const on = follow === id;
   return (
@@ -77,6 +77,7 @@ function Followed({ id, name }: { id: string; name: string }) {
 function useStatus(): (id: string) => ReactNode {
   const map = getMap();
   const people = useWatched(map.live.people);
+  const me = useWatched(map.me);
   const mine = useWatched(map.mine);
   const world = useWatched(map.world);
   const minute = useWatched(map.minute);
@@ -84,12 +85,12 @@ function useStatus(): (id: string) => ReactNode {
   return (id) => {
     const w = people.get(id);
     if (!w || w.online === null) return <Busy label="Looking for them" />;
-    const { text } = statusOf(w, seen[id] ?? null, { ...mine, regionName: (r) => regionName(world, r) }, Infinity, minute);
+    const { text } = statusOf(w, seen[id] ?? null, { ...mine, ...(id === me?.id && { at: null }), regionName: (r) => regionName(world, r) }, Infinity, minute);
     return w.online && w.sought ? <>{text} <Busy label="Looking for them" className="ml-1" /></> : text;
   };
 }
 
-function Players() {
+function Players({ more }: { more?: ReactNode }) {
   const map = getMap();
   const s = useWatched(settings);
   const counts = useWatched(map.live.counts);
@@ -122,6 +123,7 @@ function Players() {
         shown={s.others.shown}
         onShow={() => change({ others: { ...s.others, shown: !s.others.shown } })}
       />
+      {more}
     </Section>
   );
 }
@@ -309,7 +311,7 @@ function Places() {
 
 const TABS = ["On the map", "Creatures", "Resources", "Places"] as const;
 
-export function Layers({ onClose }: { onClose: () => void }) {
+export function Layers({ players, onClose }: { players?: ReactNode; onClose: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("On the map");
   const [find, setFind] = useState("");
   const kinds = useWatched(getMap().kinds);
@@ -347,7 +349,7 @@ export function Layers({ onClose }: { onClose: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2.5">
         {tab === "On the map" ? (
           <>
-            <Players />
+            <Players more={players} />
             <Picks />
             <Ground />
           </>

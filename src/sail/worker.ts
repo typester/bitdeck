@@ -39,7 +39,7 @@ async function answer(ask: PlannerAsk) {
   if (ask.type === "winds") tell({ type: "winds", id: ask.id, degrees: planner.winds(ask.from, ask.step, ask.across, ask.up) });
   else if (ask.type === "sail") {
     id = ask.id;
-    for (const w of planner.sail(ask.from, ask.to, ask.boat)) way(w);
+    for (const w of planner.sail(ask.from, ask.to, ask.boat, ask.byHand)) way(w);
   } else if (ask.id === id) way(planner.at(ask.at));
 }
 

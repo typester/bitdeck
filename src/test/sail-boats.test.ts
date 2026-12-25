@@ -49,6 +49,20 @@ describe("the voyage kept in this browser", () => {
   }
   afterEach(() => (vi.unstubAllGlobals(), vi.doUnmock("#sail/worker.ts?worker"), vi.doUnmock("#sail/sailor.ts"), kept.clear()));
 
+  it("tells the site of a place asked for, not of a voyage that goes on anyway, which no other page takes up", async () => {
+    const { sailing, setMe, asked, settle } = await opened();
+    setMe({ id: "7", identity: "0xab", name: "Edda" });
+    sailing.here([1, 2], 14);
+    const told: string[] = [];
+    Object.assign(sailing, { byHand: false, onSail: (to: { name: string }) => told.push(to.name) });
+    sailing.follow({ e: 5, n: 6, name: "There" });
+    await settle();
+    expect(asked[0]).toMatchObject({ type: "sail", from: [1, 2], to: [5, 6], byHand: false });
+    expect([told, sailing.voyage.get()?.quiet, kept.has(KEY)]).toEqual([[], true, false]);
+    sailing.sailTo({ e: 7, n: 8, name: "Elsewhere" });
+    expect([told, sailing.voyage.get()?.quiet, kept.has(KEY)]).toEqual([["Elsewhere"], undefined, true]);
+  });
+
   it("goes on after the page is opened again, until it is ended or over", async () => {
     const one = await opened();
     one.sailing.sailTo({ e: 5, n: 6, name: "There" });

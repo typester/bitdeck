@@ -36,7 +36,7 @@ export interface Way {
 }
 
 export type PlannerAsk =
-  | { type: "sail"; id: number; to: Place; from: Place; boat: BoatInWind }
+  | { type: "sail"; id: number; to: Place; from: Place; boat: BoatInWind; byHand: boolean }
   /** Where the boat is now. */
   | { type: "at"; id: number; at: Place }
   | { type: "winds"; id: number; from: Place; step: Place; across: number; up: number };

@@ -57,6 +57,12 @@ describe("a voyage", () => {
     expect(way.seconds).toBeGreaterThan(calm / 1.6 - 1);
   });
 
+  it("has as many turns as make it quicker where nobody steers by hand", async () => {
+    const [few, many] = await Promise.all([true, false].map(async (byHand) => [...(await planner()).sail(HERE, THERE, boat, byHand)].at(-1)!));
+    expect(many.turns.length).toBeGreaterThan(few.turns.length);
+    expect(many.seconds).toBeLessThanOrEqual(few.seconds);
+  });
+
   it("begins and ends on foot where that is inland, and there is none without a sea", async () => {
     const { told } = await under(cell(102, 40), [cell(0, 40)[0] - 40, cell(0, 40)[1]]);
     const way = told.at(-1)!;

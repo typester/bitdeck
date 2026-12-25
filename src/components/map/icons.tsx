@@ -1,7 +1,7 @@
 import { cn } from "#lib/utils.ts";
 import { BADGES, type Badge } from "#map/badges.ts";
 import type { Hit } from "#map/hits.ts";
-import { INK, STAR, type Shape } from "#map/look.ts";
+import { BOAT, INK, STAR, type Shape } from "#map/look.ts";
 
 /** A mark as the map draws it: in the circle that fills the picture. */
 export function Mark({ shape, colour, size = 16, className }: { shape: Shape; colour: string; size?: number; className?: string }) {
@@ -34,6 +34,16 @@ export function StarIcon({ kept = true, size = 18 }: { kept?: boolean; size?: nu
     <svg viewBox="-1 -1 26 26" width={size} height={size} aria-hidden="true" className="flex-none">
       <path d={STAR.path} fill={INK} stroke={INK} strokeWidth={4} strokeLinejoin="round" />
       <path d={STAR.path} fill={kept ? STAR.fill : INK} stroke={STAR.fill} strokeWidth={kept ? 0 : 2} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Where the boat is bound for. */
+export function BoatIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg viewBox="-12 -12 24 24" width={size} height={size} aria-hidden="true" className="flex-none" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <circle r={12} fill={BOAT.fill} stroke="none" />
+      <g transform="scale(0.62) translate(-12 -12)">{BOAT.paths.map((d) => <path key={d} d={d} />)}</g>
     </svg>
   );
 }
