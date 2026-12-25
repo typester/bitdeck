@@ -20,6 +20,8 @@ export interface Voyage {
   way: Way | "none" | null;
   /** The way is the one before: with what was chosen since, another is on its way. */
   old?: boolean;
+  /** Nobody asked to see it: the map stays where it looks, and a page opened again does not go on with it. */
+  quiet?: boolean;
 }
 
 interface Chosen {
@@ -29,6 +31,7 @@ interface Chosen {
   level: number;
 }
 
+const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const [KEY, VOYAGE_KEY] = ["sail:v1", "sail:voyage:v1"];
 const START: Chosen = { boat: null, level: 50 };
 /** For who has none: the boat most sail far in. */
@@ -67,6 +70,14 @@ function underWay(): Voyage | null {
 
 class Sailing {
   readonly voyage = new Watched<Voyage | null>(underWay());
+  /** Where the character's boat is bound for, on a site that knows. */
+  readonly bound = new Watched<End | null>(null);
+  /** Steered by hand a voyage has few turns, each told; else as many as make it quicker. */
+  byHand = true;
+  /** The time of day, as the page writes it. */
+  clock: (time: number) => string = (time) => CLOCK.format(time);
+  /** Told of a place that somebody asks to sail to. */
+  onSail: ((to: End) => void) | null = null;
   /** The next click on the map is where a voyage starts. */
   readonly picking = new Watched(false);
   readonly boats = new Watched<BoatKind[]>([]);
@@ -110,6 +121,12 @@ class Sailing {
 
   sailTo(to: End) {
     this.start({ to, from: this.voyage.get()?.from ?? null, way: null });
+    this.onSail?.(to);
+  }
+
+  /** The way of a voyage that goes on anyway, from the character. */
+  follow(to: End) {
+    this.start({ to, from: null, way: null, quiet: true });
   }
 
   sailFrom(from: End | null) {
@@ -143,7 +160,7 @@ class Sailing {
     const v = this.voyage.get();
     if (!v || v.from) return;
     if (!at) {
-      if (lost) this.picking.set(true);
+      if (lost && !v.quiet) this.picking.set(true);
       return;
     }
     if (first) {
@@ -175,17 +192,17 @@ class Sailing {
   private start(v: Voyage) {
     const from: Place | null = v.from ? [v.from.e, v.from.n] : me.get() ? this.at : null;
     this.voyage.set(v);
-    keep(VOYAGE_KEY, { to: v.to, from: v.from });
+    keep(VOYAGE_KEY, v.quiet ? null : { to: v.to, from: v.from });
     if (!from) {
       // Whose place is not known yet comes by itself; who has no character, or one nobody can see, says where from.
-      this.picking.set(!me.get() || this.lost);
+      this.picking.set(!v.quiet && (!me.get() || this.lost));
       return;
     }
     if (!this.boats.get().length) return void this.readBoats();
     const boat = this.boatOf(this.boats.get(), this.sailor.get(), this.chosen.get());
     if (!boat) return;
     const { kind, level, boost } = boat;
-    this.ask({ type: "sail", id: ++this.id, to: [v.to.e, v.to.n], from, boat: { ocean: kind.ocean, open: kind.open, wind: kind.wind, level, boost } });
+    this.ask({ type: "sail", id: ++this.id, to: [v.to.e, v.to.n], from, boat: { ocean: kind.ocean, open: kind.open, wind: kind.wind, level, boost }, byHand: this.byHand });
   }
 
   private ask(ask: PlannerAsk) {

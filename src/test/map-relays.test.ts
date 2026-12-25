@@ -528,6 +528,19 @@ describe("the map's feeds", () => {
       expect(person()).toMatchObject({ region: null, online: false, sought: false });
     });
 
+    it("nothing of a guest signed out but that, and where they are once they come", async () => {
+      const { f, go } = await feeds();
+      f.ask({ type: "people", people: [PERSON, { id: "88", identity: "0xcd", guest: true }] });
+      await go(2);
+      const all = asking("user_region_state")!;
+      all.tell([rows("user_region_state", [[["ab"], 14], [["cd"], 9]]), rows("signed_in_player_state", [["77"]])]);
+      await go(1);
+      expect([!!asking("entity_id = 77"), FakeSocket.all.some((s) => s.sent.flat().some((q) => q.includes("mobile_entity_state WHERE entity_id = 88")))]).toEqual([true, false]);
+      all.tell([rows("signed_in_player_state", [["88"]])], false);
+      await go(1);
+      expect(asking("mobile_entity_state WHERE entity_id = 88")).toBeDefined();
+    });
+
     it("that they signed out", async () => {
       const { near } = await watched();
       asking("user_region_state")!.tell([rows("signed_in_player_state", [], [["77"]])], false);

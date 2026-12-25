@@ -15,7 +15,7 @@ const TOGETHER_MS = 40;
 function saved(): Map<string, FoundPlayer> {
   try {
     const entries = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]") as [string, FoundPlayer][];
-    return new Map(entries.filter(([, p]) => ID.test(p.entityId) && IDENTITY.test(p.identity) && NAME.test(p.name)));
+    return new Map(entries.filter(([, p]) => ID.test(p.entityId) && IDENTITY.test(p.identity) && p.name && NAME.test(p.name)));
   } catch {
     return new Map();
   }

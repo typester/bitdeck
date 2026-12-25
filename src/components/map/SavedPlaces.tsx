@@ -1,15 +1,16 @@
 import { ClipboardPaste, Eye, EyeOff, GripVertical, Link, Pencil, Sailboat, Search, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { StarIcon } from "./icons.tsx";
+import { BoatIcon, StarIcon } from "./icons.tsx";
 import { Panel, Section, Small } from "./parts.tsx";
 import { Share } from "./Share.tsx";
 import { useMoving } from "#lib/useMoving.ts";
 import { cn } from "#lib/utils.ts";
 import { useWatched } from "#lib/watched.ts";
 import { whereTo } from "#map/hex.ts";
-import { forget, keyOf, LONGEST, move, nameOf, offered, placesIn, putBack, save, saveAll, saved, type Saved } from "#map/saved.ts";
+import { forget, keeper, keyOf, LONGEST, move, nameOf, offered, placesIn, putBack, same, save, saveAll, saved, type Saved } from "#map/saved.ts";
 import { change, settings } from "#map/settings.ts";
 import { getMap } from "#map/view.ts";
+import { sailing } from "#sail/sailing.ts";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -94,6 +95,7 @@ export function SavedPlaces({ onOpen, onGo, onSail, onClose }: SavedPlacesProps)
   const all = useWatched(saved);
   const brought = useWatched(offered);
   const { saved: shown } = useWatched(settings);
+  const bound = useWatched(sailing.bound);
   const [typed, setTyped] = useState("");
   const [sharing, setSharing] = useState(false);
   const [gone, setGone] = useState<{ place: Saved; at: number } | null>(null);
@@ -179,14 +181,14 @@ export function SavedPlaces({ onOpen, onGo, onSail, onClose }: SavedPlacesProps)
                 </span>
               }
             >
-              <div {...row} className="relative flex flex-wrap gap-0">
+              <div {...(keeper.ordered ? row : {})} className="relative flex flex-wrap gap-0">
                 {order.map((p) => (
                   <div key={keyOf(p)} data-key={keyOf(p)} className={cn("group/row flex w-full items-center rounded-[10px]", keyOf(p) === held?.key && "z-10 shadow-lg")}>
-                    <GripVertical className="size-3.5 flex-none cursor-grab text-faint opacity-50 group-hover/row:opacity-100" strokeWidth={2.4} />
+                    {keeper.ordered ? <GripVertical className="size-3.5 flex-none cursor-grab text-faint opacity-50 group-hover/row:opacity-100" strokeWidth={2.4} /> : null}
                     <div className="min-w-0 flex-1">
-                      <Place place={p} lead={<Slot><StarIcon /></Slot>} own onGo={onGo} onSail={onSail} />
+                      <Place place={p} lead={<Slot>{bound && same(bound, p) ? <BoatIcon /> : <StarIcon />}</Slot>} own onGo={onGo} onSail={onSail} />
                     </div>
-                    <Small icon={X} label={`Remove ${nameOf(p)}`} onClick={() => drop(p)} faint />
+                    {p.fixed ? null : <Small icon={X} label={`Remove ${nameOf(p)}`} onClick={() => drop(p)} faint />}
                   </div>
                 ))}
               </div>

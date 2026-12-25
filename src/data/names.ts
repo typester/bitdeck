@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import { useTask, type Wait } from "#lib/wait.ts";
 import { query } from "#relay/oneshot.ts";
 import { shapesFor } from "#relay/schema.ts";
-import { GLOBAL_MODULE } from "#race/descs.ts";
 
 export interface FoundPlayer {
   entityId: string;
@@ -16,6 +15,7 @@ export interface FoundPlayer {
   name: string;
 }
 
+const GLOBAL = "idc-global";
 export const START_CHARS = 2;
 export const MAX_SUGGESTIONS = 8;
 export const NAME_TABLES = ["player_username_state", "player_lowercase_username_state", "user_state"];
@@ -58,7 +58,7 @@ export function narrow(players: readonly FoundPlayer[], text: string, exclude: r
 export async function playersWhere(conditions: string[], timeoutMs?: number): Promise<FoundPlayer[]> {
   const of = (table: string, where: string) =>
     `SELECT ${table}.* FROM ${table} JOIN player_lowercase_username_state ON ${table}.entity_id = player_lowercase_username_state.entity_id WHERE ${where}`;
-  const rows = await query(GLOBAL_MODULE, NAME_TABLES, conditions.flatMap((c) => [of("player_username_state", c), of("user_state", c)]), timeoutMs);
+  const rows = await query(GLOBAL, NAME_TABLES, conditions.flatMap((c) => [of("player_username_state", c), of("user_state", c)]), timeoutMs);
   const accounts = new Map((rows.get("user_state") ?? []).map((r) => [String(r.entity_id), String(r.identity)]));
   return (rows.get("player_username_state") ?? []).flatMap((r) => {
     const [entityId, name] = [String(r.entity_id), String(r.username)];
@@ -116,11 +116,17 @@ export class NameStarts {
 
 export const starts = new NameStarts();
 
+/** The names that hold what was typed anywhere, the likeliest first and none of `exclude`. */
+export type Search = (text: string, exclude: readonly string[]) => Promise<string[]>;
+let further: Search | null = null;
+/** On a site with every name at hand: once it has answered, its names are offered in place of those of one start. */
+export const searchBy = (search: Search) => void (further = search);
+
 /** Asks for what every name's answer is read with, before anything is typed. */
-export const readyNames = () => void shapesFor(GLOBAL_MODULE, NAME_TABLES).catch(() => {});
+export const readyNames = () => void shapesFor(GLOBAL, NAME_TABLES).catch(() => {});
 
 export interface Offered {
-  found: FoundPlayer[];
+  found: Pick<FoundPlayer, "name">[];
   wait: Wait;
   /** No name begins so, not even one that is not to be offered. */
   nobody: boolean;
@@ -130,6 +136,15 @@ export interface Offered {
 /** The players to offer under the field: none until two characters are typed and their start has been read. */
 export function useNames(text: string, exclude: readonly string[]): Offered {
   const start = startOf(text);
+  const [wider, setWider] = useState<{ text: string; names: string[] } | null>(null);
+  const out = exclude.join();
+  useEffect(() => {
+    if (!further || !text.trim()) return;
+    let left = false;
+    // Where that fails, the names of the start are there still.
+    further(text, exclude).then((names) => left || setWider({ text, names }), () => {});
+    return () => void (left = true);
+  }, [text, out]);
   const [loaded, setLoaded] = useState<{ start: string; players: FoundPlayer[] } | null>(null);
   const { wait, run, stop } = useTask();
   const load = (of: string) => run(() => starts.load(of), (players) => setLoaded({ start: of, players }));
@@ -149,11 +164,12 @@ export function useNames(text: string, exclude: readonly string[]): Offered {
   }, [start]);
 
   const players = start && loaded?.start === start ? loaded.players : null;
+  const names = wider?.text === text ? wider.names.slice(0, MAX_SUGGESTIONS) : null;
   return {
-    found: players ? narrow(players, text, exclude) : [],
+    found: names ? names.map((name) => ({ name })) : players ? narrow(players, text, exclude) : [],
     // Between the last letter and the question there is a wait too.
-    wait: !start || players ? "no" : wait === "no" ? "busy" : wait,
-    nobody: !!players && !narrow(players, text, []).length,
+    wait: !start || players || names ? "no" : wait === "no" ? "busy" : wait,
+    nobody: !!players && !names?.length && !narrow(players, text, []).length,
     again: () => start && load(start),
   };
 }

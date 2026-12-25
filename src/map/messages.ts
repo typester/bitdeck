@@ -9,6 +9,8 @@ export const STRIDE = 6;
 export interface Person {
   id: string;
   identity: string;
+  /** Looked for only while signed in. */
+  guest?: boolean;
 }
 
 /** A kind of resource wanted, and the group it was picked in. */

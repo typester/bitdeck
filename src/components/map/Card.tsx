@@ -190,7 +190,7 @@ function Opened({ pin }: { pin: Pin }) {
       {naming ? (
         <div className="mt-1.5 mb-2 flex items-center gap-1">
           <NameInput name={before} label="A name for this place" onType={call} onDone={(name) => (call(name ?? before), setBefore(null))} />
-          <Small icon={Trash2} label="Remove it" tip onClick={() => (forget(kept), setBefore(null))} />
+          {kept.fixed ? null : <Small icon={Trash2} label="Remove it" tip onClick={() => (forget(kept), setBefore(null))} />}
         </div>
       ) : null}
       {mine ? <div className="mb-2 text-[12.5px] font-bold text-muted-foreground">{whereTo(...mine, pin.e, pin.n)} of you</div> : null}

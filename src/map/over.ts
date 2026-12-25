@@ -3,23 +3,17 @@
 
 import { toScreen, type Camera, type Size } from "./camera.ts";
 import type { WorldFile } from "./ground.ts";
-import { AWAY, INK, MARK, STAR } from "./look.ts";
+import { AWAY, BOAT, INK, MARK, STAR } from "./look.ts";
 import type { Square } from "./messages.ts";
 import type { Turn } from "#sail/messages.ts";
-import type { Voyage } from "#sail/sailing.ts";
-import { nameOf, type Saved } from "./saved.ts";
+import type { End, Voyage } from "#sail/sailing.ts";
+import { nameOf, same, type Saved } from "./saved.ts";
 import type { Status } from "./status.ts";
 
-const [PALE, PALER, PIN, BOAT_BLUE] = ["#f5f5f5", "#bdbdbd", "#ff453a", "#5865e0"];
+const [PALE, PALER, PIN] = ["#f5f5f5", "#bdbdbd", "#ff453a"];
 /** Region names show from this many pixels a tile out, and the market towns' down to that. */
 const [REGIONS, MARKETS] = [0.3, 0.16];
 const FONT = '"Nunito Variable", system-ui, sans-serif';
-/** Lucide's sailboat, ISC. */
-const BOAT = [
-  "M10 2v15",
-  "M7 22a4 4 0 0 1-4-4 1 1 0 0 1 1-1h16a1 1 0 0 1 1 1 4 4 0 0 1-4 4z",
-  "M9.159 2.46a1 1 0 0 1 1.521-.193l9.977 8.98A1 1 0 0 1 20 13H4a1 1 0 0 1-.824-1.567z",
-];
 
 /** The wind at the points of a grid: degrees from east toward north, NaN where there is no sea. */
 export interface Winds {
@@ -39,8 +33,10 @@ export interface Over {
   world: WorldFile | null;
   /** The first over the rest, its name before theirs. */
   people: { name: string | null; colour: string; status: Status; toward: [number, number] | null }[];
-  /** `at`: where the boat is, or sets out. */
-  voyage: (Voyage & { at: [number, number] | null }) | null;
+  /** `at`: where the boat is, or sets out. `marked`: each turn is worth a mark. */
+  voyage: (Voyage & { at: [number, number] | null; marked: boolean }) | null;
+  /** Where the character's boat is bound for. */
+  bound: End | null;
   winds: Winds | null;
   /** The places kept, and those a link brought. */
   stars: (Saved & { kept: boolean })[];
@@ -132,6 +128,25 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
     if (called && at && inView(at)) name(called, at, beside, 13, status.away ? PALER : PALE, true);
   }
 
+  const harbour = (end: End) => {
+    const [x, y] = on(end.e, end.n);
+    if (!inView([x, y])) return;
+    boat ??= BOAT.paths.map((d) => new Path2D(d));
+    const r = 12;
+    disc(x, y, r + 1.5, "#ffffff");
+    disc(x, y, r, BOAT.fill);
+    to.save();
+    to.translate(x, y);
+    to.scale(r / 17, r / 17);
+    to.translate(-12, -12);
+    to.lineCap = to.lineJoin = "round";
+    to.lineWidth = 2.5;
+    to.strokeStyle = "#ffffff";
+    for (const path of boat) to.stroke(path);
+    to.restore();
+    name(end.name, [x, y], 18, 13, "#ffffff", true);
+  };
+
   if (o.winds) arrows(to, o.winds, on, (at) => inView(at));
   if (o.voyage) {
     const { to: end, way, at } = o.voyage;
@@ -142,32 +157,18 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
       if (at && way.walk[0] > 0) dotted(to, on(...at), line[0]);
       if (way.walk[1] > 0) dotted(to, line.at(-1)!, on(end.e, end.n));
       course(to, line);
-      line.slice(1, -1).forEach(([x, y], i) => {
-        disc(x, y, i ? 4.5 : 6, INK);
-        disc(x, y, i ? 3 : 4.5, i ? "#ffffff" : BOAT_BLUE);
-      });
+      if (o.voyage.marked)
+        line.slice(1, -1).forEach(([x, y], i) => {
+          disc(x, y, i ? 4.5 : 6, INK);
+          disc(x, y, i ? 3 : 4.5, i ? "#ffffff" : BOAT.fill);
+        });
     }
-    const [x, y] = on(end.e, end.n);
-    if (inView([x, y])) {
-      boat ??= BOAT.map((d) => new Path2D(d));
-      const r = 12;
-      disc(x, y, r + 1.5, "#ffffff");
-      disc(x, y, r, BOAT_BLUE);
-      to.save();
-      to.translate(x, y);
-      to.scale(r / 17, r / 17);
-      to.translate(-12, -12);
-      to.lineCap = to.lineJoin = "round";
-      to.lineWidth = 2.5;
-      to.strokeStyle = "#ffffff";
-      for (const path of boat) to.stroke(path);
-      to.restore();
-      name(end.name, [x, y], 18, 13, "#ffffff", true);
-    }
+    harbour(end);
   }
+  if (o.bound && !(o.voyage && same(o.bound, o.voyage.to))) harbour(o.bound);
   for (const s of o.stars) {
     const at = on(s.e, s.n);
-    if (!inView(at)) continue;
+    if (!inView(at) || (o.bound && same(o.bound, s))) continue;
     star ??= new Path2D(STAR.path);
     const scale = (STAR.size * Math.max(o.marks, 0.75)) / 24;
     to.save();
@@ -245,7 +246,7 @@ function course(to: CanvasRenderingContext2D, line: [number, number][]) {
     line.forEach((p, i) => (i ? to.lineTo(...p) : to.moveTo(...p)));
     to.stroke();
   }
-  to.strokeStyle = BOAT_BLUE;
+  to.strokeStyle = BOAT.fill;
   to.lineWidth = 1.8;
   let since = 24;
   for (let i = 1; i < line.length; i++) {
