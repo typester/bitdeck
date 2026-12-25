@@ -28,7 +28,7 @@ const START: Camera = { e: 6400, n: 6400, scale: 0 };
 const NEAR_BY = Math.max(2, 3 / devicePixelRatio);
 /** So close to a character: the lines between the tiles show on any screen (`gridAlpha`), and the paving. */
 const beside = () => Math.max(8, 16 / devicePixelRatio);
-/** From this width on the voyage's card lies beside its way, and takes so much. */
+/** A map this wide has a panel beside what it shows, and the voyage's card beside its way, which takes so much. */
 const [WIDE, VOYAGE] = [900, 360];
 /** What the map's own buttons take from the right with no panel beside them, on a wide window with room for a name. */
 const TOOLS = { wide: 100, narrow: 64 };
@@ -86,6 +86,8 @@ export class MapView {
   onMove: (() => void) | null = null;
   /** How much of the map a panel covers, from the right (`cover`). */
   covered = 0;
+  /** Whether the map itself is wide, whatever the window is: it may have a part of the page. */
+  readonly wide = new Watched(true);
 
   private readonly canvas = document.createElement("canvas");
   private readonly over = document.createElement("canvas");
@@ -260,6 +262,8 @@ export class MapView {
     const { width, height } = this.box.getBoundingClientRect();
     if (!width || !height) return;
     this.size = { width, height };
+    // At the next frame, not while the browser tells of sizes: whoever watches it draws at once, which Chrome then calls a loop.
+    if (this.wide.get() !== width >= WIDE) requestAnimationFrame(() => this.wide.get() !== this.size.width >= WIDE && this.wide.set(this.size.width >= WIDE));
     this.dpr = devicePixelRatio;
     for (const c of [this.canvas, this.over]) {
       c.width = Math.round(width * this.dpr);
