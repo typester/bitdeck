@@ -11,6 +11,7 @@ import {
   encodeSelection,
   MAX_BOARDS,
   MAX_PLAYERS,
+  moveBoard,
   removeBoard,
   removePlayerFrom,
   searchOf,
@@ -153,6 +154,9 @@ describe("adding and removing", () => {
     expect(four.boards[3]).toEqual({ skill: null, players: [] });
     expect(removeBoard(four, 0).boards.map((b) => b.skill)).toEqual([LEATHERWORKING, TOTAL_XP, null]);
     expect(removeBoard({ ...race, boards: [race.boards[0]] }, 0).boards).toEqual([{ skill: null, players: [] }]);
+    expect(moveBoard(race, 0, 2).boards.map((b) => b.skill)).toEqual([LEATHERWORKING, TOTAL_XP, HUNTING]);
+    expect(moveBoard(race, 2, 0).boards.map((b) => b.skill)).toEqual([TOTAL_XP, HUNTING, LEATHERWORKING]);
+    expect(decodeSelection(encodeSelection(moveBoard(race, 1, 0)))).toEqual(moveBoard(race, 1, 0));
     let sel: Selection | null = race;
     while (sel && sel.boards.length < MAX_BOARDS) sel = addBoard(sel);
     expect(sel?.boards).toHaveLength(MAX_BOARDS);

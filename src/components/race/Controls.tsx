@@ -1,5 +1,5 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Columns3, Plus, Rows3, X } from "lucide-react";
+import { Columns3, GripVertical, Plus, Rows3, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "#components/ui/select.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip.tsx";
@@ -176,6 +176,28 @@ export function Players({
       {compact ? null : <span className={cn(label, "mr-0.5")}>Players</span>}
       <AddPlayer index={index} full={full} compact={compact} onBoard={chips.map((c) => c.name)} />
     </div>
+  );
+}
+
+/** What a board is dragged by, or moved with the arrow keys after Enter or Space. */
+export function MoveBoard({ handleRef, title }: { handleRef: (element: Element | null) => void; title: string | null }) {
+  const text = title ? `Move the ${title} board` : "Move this board";
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            ref={handleRef}
+            type="button"
+            aria-label={text}
+            className="-mx-1.5 grid h-10 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-full text-faint transition-colors hover:bg-soft hover:text-foreground active:cursor-grabbing"
+          />
+        }
+      >
+        <GripVertical className="size-4" strokeWidth={2.4} />
+      </TooltipTrigger>
+      <TooltipContent>{text}</TooltipContent>
+    </Tooltip>
   );
 }
 

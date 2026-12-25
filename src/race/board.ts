@@ -30,6 +30,7 @@ import {
   allPlayers,
   decodeSelection,
   encodeSelection,
+  moveBoard,
   removeBoard,
   removePlayerFrom,
   searchOf,
@@ -148,6 +149,12 @@ export class Race {
     this.boardIds.splice(index, 1);
     if (!this.boardIds.length) this.boardIds.push(this.nextBoardId++);
     this.update(removeBoard(this.selection, index));
+  }
+
+  /** Puts a board where another is, those between making room. */
+  moveBoard(from: number, to: number) {
+    this.boardIds.splice(to, 0, ...this.boardIds.splice(from, 1));
+    this.update(moveBoard(this.selection, from, to));
   }
 
   /** Adds a player to a board; false when the name is not a name, already there, or one too many for the page. */
