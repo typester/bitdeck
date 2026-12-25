@@ -130,9 +130,12 @@ const CACHE_PREFIX = "schema:v1:";
 const CACHE_DAYS = 7;
 const memory = new Map<string, Promise<Record<string, TableShape>>>();
 
+/** A question with no end would keep every later one waiting for it. */
+const FETCH_MS = 30_000;
+
 const fetchSchema = (module: string): Promise<SchemaJson> =>
   fromEither(async (relay) => {
-    const response = await fetch(schemaUrl(relay, module));
+    const response = await fetch(schemaUrl(relay, module), { signal: AbortSignal.timeout(FETCH_MS) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return (await response.json()) as SchemaJson;
   });

@@ -12,7 +12,7 @@ import { Socket } from "./socket.ts";
 const RETRY_MS = 5000;
 
 /** `within`: the region and the dimension whose inside they are in. */
-type Watched = Omit<Whereabouts, "path" | "inside"> & { mover: Mover | null; within: string | null };
+type Watched = Omit<Whereabouts, "path" | "inside" | "sought"> & { mover: Mover | null; within: string | null; answered: boolean };
 
 const bare = (identity: unknown) => String(identity).toLowerCase().replace(/^0x/, "");
 
@@ -53,7 +53,7 @@ export class People {
     this.people = people;
     for (const id of this.watched.keys()) if (!people.some((p) => p.id === id)) this.watched.delete(id);
     for (const { id } of people) {
-      if (!this.watched.has(id)) this.watched.set(id, { id, region: null, online: null, within: null, toward: null, mover: null });
+      if (!this.watched.has(id)) this.watched.set(id, { id, region: null, online: null, within: null, toward: null, mover: null, answered: false });
     }
     if (!people.length || this.stopped) return;
     let known: Shapes;
@@ -105,13 +105,15 @@ export class People {
     for (const w of this.watched.values()) {
       if (on.has(w.id)) w.online = true;
       else if (first || off.includes(w.id)) w.online = false;
+      // Nobody else would know where they are.
+      if (first && w.region === null) w.answered = true;
       this.say(w);
     }
     void this.follow();
   }
 
-  private say({ mover, within, ...w }: Watched) {
-    this.tell({ type: "person", person: { ...w, inside: within !== null, path: mover?.path ?? null } });
+  private say({ mover, within, answered, ...w }: Watched) {
+    this.tell({ type: "person", person: { ...w, inside: within !== null, path: mover?.path ?? null, sought: !mover && !answered } });
   }
 
   /** A connection in each region where some of them are. */
@@ -129,7 +131,16 @@ export class People {
         continue;
       }
       const heard = (tables: TableUpdate[]) => this.seen(r, tables, known);
-      this.near.set(r, new Socket(`idc-${r}`, queries, { first: heard, change: heard, info: (i) => this.info(`near ${r}`, i) }));
+      const first = (tables: TableUpdate[]) => {
+        heard(tables);
+        for (const w of this.watched.values()) {
+          if (w.region !== r || w.answered) continue;
+          // Inside, their place is still asked for: where the way out leads.
+          w.answered = w.within === null;
+          this.say(w);
+        }
+      };
+      this.near.set(r, new Socket(`idc-${r}`, queries, { first, change: heard, info: (i) => this.info(`near ${r}`, i) }));
     }
   }
 
@@ -165,7 +176,8 @@ export class People {
     if (out) return this.put(w, out);
     const first = (tables: TableUpdate[]) => {
       const found = wayOut(known, tables);
-      if (!found) return;
+      w.answered = true;
+      if (!found) return this.say(w);
       this.outs.set(within, found);
       if (w.within !== within || !this.watched.has(w.id)) return;
       this.put(w, found);

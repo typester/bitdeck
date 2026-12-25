@@ -4,6 +4,7 @@ import { BadgeIcon, Mark } from "./icons.tsx";
 import { Panel, Section, Small, Switch } from "./parts.tsx";
 import { Swatch } from "./Swatch.tsx";
 import { Sorts } from "./Tiers.tsx";
+import { Busy, Skeleton } from "#components/Busy.tsx";
 import { NameField } from "#components/NameField.tsx";
 import { useWatched } from "#lib/watched.ts";
 import { useMoving } from "#lib/useMoving.ts";
@@ -23,7 +24,7 @@ interface RowProps {
   /** What the buttons are said to be for. */
   of: string;
   side?: ReactNode;
-  below?: string | null;
+  below?: ReactNode;
   shown?: boolean;
   onShow?: () => void;
   onDrop?: () => void;
@@ -41,6 +42,16 @@ function Row({ lead, name, of, side, below, shown, onShow, onDrop }: RowProps) {
       {onDrop ? <Small icon={X} label={`Remove ${of}`} onClick={onDrop} faint /> : null}
       {onShow ? <Small icon={shown ? Eye : EyeOff} label={`Show ${of}`} on={shown} onClick={onShow} /> : null}
     </div>
+  );
+}
+
+/** How many there are, as far as they are here; the rest is on its way while `busy`. */
+function Count({ of, busy }: { of: number; busy: boolean }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      {busy && !of ? null : count(of)}
+      {busy ? <Busy label="Counting" className="text-primary" /> : null}
+    </span>
   );
 }
 
@@ -62,21 +73,27 @@ function Followed({ id, name }: { id: string; name: string }) {
   );
 }
 
-/** How a character watched is, in words. */
-function useStatus(): (id: string) => string {
+/** How a character watched is, in words, or that it is not known yet. */
+function useStatus(): (id: string) => ReactNode {
   const map = getMap();
   const people = useWatched(map.live.people);
   const mine = useWatched(map.mine);
   const world = useWatched(map.world);
   const minute = useWatched(map.minute);
   const { seen } = useWatched(settings);
-  return (id) => statusOf(people.get(id), seen[id] ?? null, { ...mine, regionName: (r) => regionName(world, r) }, Infinity, minute).text;
+  return (id) => {
+    const w = people.get(id);
+    if (!w || w.online === null) return <Busy label="Looking for them" />;
+    const { text } = statusOf(w, seen[id] ?? null, { ...mine, regionName: (r) => regionName(world, r) }, Infinity, minute);
+    return w.online && w.sought ? <>{text} <Busy label="Looking for them" className="ml-1" /></> : text;
+  };
 }
 
 function Players() {
   const map = getMap();
   const s = useWatched(settings);
   const counts = useWatched(map.live.counts);
+  const waiting = useWatched(map.live.waiting);
   const me = useWatched(map.me);
   const status = useStatus();
   const close = useSyncExternalStore(map.camera.subscribe, () => map.camera.get().scale >= CLOSE);
@@ -84,7 +101,7 @@ function Players() {
   return (
     <Section title="Players" side={<Small icon={adding ? X : Plus} label={adding ? "Done" : "Track a player"} tip onClick={() => setAdding(!adding)} />}>
       {adding ? <NameField label="Player's name" without={[...s.tracked.map((t) => t.name), ...(me ? [me.name] : [])]} onPick={track} onDone={() => setAdding(false)} /> : null}
-      {me ? <Row lead={<Swatch shape="circle" colour={s.me} of="you" onPick={(c) => change({ me: c })} />} of="you" name={<Followed id={me.id} name={me.name} />} /> : null}
+      {me ? <Row lead={<Swatch shape="circle" colour={s.me} of="you" onPick={(c) => change({ me: c })} />} of="you" name={<Followed id={me.id} name={me.name} />} below={status(me.id)} /> : null}
       {s.tracked.map((t) => (
         <Row
           key={t.id}
@@ -101,7 +118,7 @@ function Players() {
         lead={<Swatch shape="circle" colour={s.others.colour} of="the others" onPick={(c) => change({ others: { ...s.others, colour: c } })} />}
         of="the others"
         name="Others"
-        side={!s.others.shown ? undefined : close ? count(counts.others) : "zoom in"}
+        side={!s.others.shown ? undefined : close ? <Count of={counts.others} busy={waiting.players} /> : "zoom in"}
         shown={s.others.shown}
         onShow={() => change({ others: { ...s.others, shown: !s.others.shown } })}
       />
@@ -132,6 +149,7 @@ function Picks() {
   const { picks } = useWatched(settings);
   const kinds = useWatched(map.kinds);
   const counts = useWatched(map.live.counts);
+  const waiting = useWatched(map.live.waiting);
   const missing = useMissing();
   const { held, row } = useMoving(move);
   const order = held ? held.order.flatMap((key) => picks.filter((p) => p.key === key)) : picks;
@@ -142,7 +160,9 @@ function Picks() {
         {order.map((p) => {
           const kind = kinds.by.get(p.key);
           if (!kind) return null;
-          const here = kind.ids.flatMap((id) => counts[kind.layer].get(id) ?? []);
+          const here = kind.ids.reduce((n, id) => n + (counts[kind.layer].get(id) ?? 0), 0);
+          const busy = kind.layer === "creatures" ? waiting.creatures : kind.ids.some((id) => waiting.resources.includes(id));
+          const less = missing(kind);
           return (
             <div key={p.key} data-key={p.key} className={cn("group flex w-full items-center rounded-[10px]", p.key === held?.key && "z-10 bg-card shadow-lg")}>
               <GripVertical className="size-3.5 flex-none cursor-grab text-faint opacity-50 group-hover:opacity-100" strokeWidth={2.4} />
@@ -151,8 +171,8 @@ function Picks() {
                   lead={<Swatch shape={kind.shape} colour={p.colour} of={kind.name} onPick={(c) => recolour(p.key, c)} />}
                   of={kind.name}
                   name={kind.name}
-                  below={p.shown ? missing(kind) : null}
-                  side={p.shown ? (here.length ? count(here.reduce((a, b) => a + b, 0)) : "–") : undefined}
+                  below={p.shown ? less : null}
+                  side={!p.shown || (less && !here && !busy) ? undefined : <Count of={here} busy={busy} />}
                   shown={p.shown}
                   onShow={() => toggle(p.key)}
                   onDrop={() => drop(p.key)}
@@ -293,6 +313,7 @@ export function Layers({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("On the map");
   const [find, setFind] = useState("");
   const kinds = useWatched(getMap().kinds);
+  const { kinds: coming } = useWatched(getMap().without);
   const tabs = TABS.map((t) => (
     <button
       key={t}
@@ -329,6 +350,12 @@ export function Layers({ onClose }: { onClose: () => void }) {
             <Players />
             <Picks />
             <Ground />
+          </>
+        ) : null}
+        {(tab === "Creatures" || tab === "Resources") && !kinds ? (
+          <>
+            {coming === "failed" ? <p className="px-1.5 py-1 text-[13px] font-bold text-muted-foreground">No answer from the relays, still trying</p> : null}
+            <Skeleton rows={9} />
           </>
         ) : null}
         {tab === "Creatures" && kinds ? <Choose list={kinds.creatures} find={find} /> : null}

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { BadgeIcon } from "./icons.tsx";
 import { Panel, Section } from "./parts.tsx";
 import { Tier } from "./Tiers.tsx";
+import { Skeleton } from "#components/Busy.tsx";
 import { useWatched, Watched } from "#lib/watched.ts";
 import { count } from "#format.ts";
 import { cn } from "#lib/utils.ts";
@@ -142,6 +143,7 @@ export function Claims({ onPick, onClose }: { onPick: (e: number, n: number) => 
           </Section>
         ))}
         {found.length > shown.length ? <div className="px-1.5 pt-2 text-[12.5px] font-bold text-muted-foreground">+{count(found.length - shown.length)} more</div> : null}
+        {all.length ? null : <Skeleton rows={9} />}
         {found.length || !all.length ? null : <div className="px-1.5 py-2 text-[13.5px] font-extrabold text-muted-foreground">None</div>}
       </div>
     </Panel>

@@ -1,5 +1,6 @@
 import { X, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { BusyIcon } from "#components/Busy.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip.tsx";
 import { cn } from "#lib/utils.ts";
 
@@ -11,8 +12,8 @@ export const PANEL = 420;
 /** Whatever lies over the map. */
 export const floating = "rounded-[16px] border-[1.5px] border-border bg-card text-card-foreground shadow-[0_3px_14px_rgb(0_0_0/0.22)]";
 
-/** One of the map's own buttons, in a column of them. */
-export function Tool({ icon: Icon, label, onClick, on }: { icon: LucideIcon; label: string; onClick: () => void; on?: boolean }) {
+/** One of the map's own buttons, in a column of them. `busy`: what it switched on is not there yet. */
+export function Tool({ icon, label, onClick, on, busy }: { icon: LucideIcon; label: string; onClick: () => void; on?: boolean; busy?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -26,7 +27,7 @@ export function Tool({ icon: Icon, label, onClick, on }: { icon: LucideIcon; lab
           />
         }
       >
-        <Icon className="size-[19px]" strokeWidth={2.3} />
+        <BusyIcon icon={icon} busy={busy} className="size-[19px]" strokeWidth={2.3} />
       </TooltipTrigger>
       <TooltipContent side="left">{label}</TooltipContent>
     </Tooltip>
@@ -41,16 +42,19 @@ interface SmallProps {
   faint?: boolean;
   /** What it does is told on pointing at it, where the picture alone does not. */
   tip?: boolean;
+  /** At work on the last press. */
+  busy?: boolean;
 }
 
 /** A small button in a row or a card. */
-export function Small({ icon: Icon, label, onClick, on, faint, tip }: SmallProps) {
+export function Small({ icon, label, onClick, on, faint, tip, busy }: SmallProps) {
   const button = (
     <button
       type="button"
       aria-label={label}
       aria-pressed={on}
-      onClick={onClick}
+      aria-busy={busy}
+      onClick={busy ? undefined : onClick}
       className={cn(
         "grid size-7 flex-none place-items-center rounded-[9px] hover:bg-track",
         FOCUS,
@@ -58,7 +62,7 @@ export function Small({ icon: Icon, label, onClick, on, faint, tip }: SmallProps
         faint && "opacity-45 hover:opacity-100 focus-visible:opacity-100",
       )}
     >
-      <Icon className="size-4" strokeWidth={2.4} />
+      <BusyIcon icon={icon} busy={busy} className="size-4" strokeWidth={2.4} />
     </button>
   );
   if (!tip) return button;

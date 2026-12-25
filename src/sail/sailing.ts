@@ -16,8 +16,10 @@ export interface Voyage {
   to: End;
   /** Null: from wherever the character is. */
   from: End | null;
-  /** Null while it is worked out, "none" where there is none. */
+  /** Null while none is worked out yet, "none" where there is none. */
   way: Way | "none" | null;
+  /** The way is the one before: with what was chosen since, another is on its way. */
+  old?: boolean;
 }
 
 interface Chosen {
@@ -70,6 +72,8 @@ class Sailing {
   readonly boats = new Watched<BoatKind[]>([]);
   readonly sailor = new Watched<Sailor | null>(null);
   readonly chosen = new Watched<Chosen>(read());
+  /** No relay told of the boats: asked again after a while. */
+  readonly unheard = new Watched(false);
   private worker: Worker | null = null;
   private id = 0;
   private at: Place | null = null;
@@ -83,6 +87,8 @@ class Sailing {
   /** What waits while the planner is at work, of each kind the newest alone: a boat moves on faster than a way is worked out. */
   private readonly waiting = new Map<PlannerAsk["type"], PlannerAsk>();
   private busy = false;
+  /** The boats are being read, or will be anew in a while. */
+  private reading = false;
 
   constructor() {
     me.subscribe(() => {
@@ -109,14 +115,14 @@ class Sailing {
   sailFrom(from: End | null) {
     this.picking.set(false);
     const v = this.voyage.get();
-    if (v) this.start({ ...v, from, way: null });
+    if (v) this.start({ ...v, from, way: null, old: false });
   }
 
   choose(over: Partial<Chosen>) {
     this.chosen.set({ ...this.chosen.get(), ...over });
     keep(KEY, this.chosen.get());
     const v = this.voyage.get();
-    if (v) this.start({ ...v, way: null });
+    if (v) this.start({ ...v, old: v.way !== null });
   }
 
   end() {
@@ -126,7 +132,7 @@ class Sailing {
     keep(VOYAGE_KEY, null);
   }
 
-  /** Where the character is, as the map hears of it. `lost`: signed out, and never seen in this browser. */
+  /** Where the character is, as the map hears of it. `lost`: signed out, and nobody has kept where. */
   here(at: Place | null, region: number | null, lost = false) {
     const first = !this.at;
     Object.assign(this, { at, lost });
@@ -211,19 +217,23 @@ class Sailing {
       }
       const v = this.voyage.get();
       if (!v || data.id !== this.id) return;
-      this.voyage.set({ ...v, way: data.way ?? "none" });
+      this.voyage.set({ ...v, way: data.way ?? "none", old: false });
       if (data.way?.there) keep(VOYAGE_KEY, null);
     };
     return worker;
   }
 
   private async readBoats() {
+    if (this.reading) return;
+    this.reading = true;
     try {
       this.boats.set(await readBoats());
+      this.unheard.set(false);
       const v = this.voyage.get();
       if (v) this.start(v);
     } catch {
-      setTimeout(() => void this.readBoats(), AGAIN_MS);
+      this.unheard.set(true);
+      setTimeout(() => ((this.reading = false), void this.readBoats()), AGAIN_MS);
     }
   }
 
@@ -237,7 +247,7 @@ class Sailing {
       const before = boat();
       this.sailor.set(sailor);
       const v = this.voyage.get();
-      if (v && boat() !== before) this.start({ ...v, way: null });
+      if (v && boat() !== before) this.start({ ...v, old: v.way !== null });
     } catch {
       setTimeout(() => void this.readSailor(), AGAIN_MS);
     }

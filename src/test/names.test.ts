@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SUGGESTIONS, NameStarts, narrow, prefixRange, startOf } from "#data/names.ts";
+import { MAX_SUGGESTIONS, NameStarts, narrow, prefixRange, startOf, type FoundPlayer } from "#data/names.ts";
 
+const player = (name: string, i = 0): FoundPlayer => ({ entityId: String(i + 1), identity: `0x${i + 10}`, name });
 /** Made up, in no order, as the relays give them. */
-const KAP = ["Kaplan", "Kapsa", "Kaplowie", "Kapatha", "kapital", "Kapyong", "KapsLock"];
+const KAP = ["Kaplan", "Kapsa", "Kaplowie", "Kapatha", "kapital", "Kapyong", "KapsLock"].map(player);
+const names = (text: string, without: string[] = [], of = KAP) => narrow(of, text, without).map((p) => p.name);
 
 describe("the range of names a start covers", () => {
   it("runs from the start to the next string of its length", () => {
@@ -32,45 +34,49 @@ describe("the range of names a start covers", () => {
 
 describe("narrowing a start's names", () => {
   it("keeps the names starting with the text, case aside, in alphabetical order", () => {
-    expect(narrow(KAP, "kapl", [])).toEqual(["Kaplan", "Kaplowie"]);
-    expect(narrow(KAP, "KAPS", [])).toEqual(["Kapsa", "KapsLock"]);
-    expect(narrow(KAP, "ka", [])).toEqual(["Kapatha", "kapital", "Kaplan", "Kaplowie", "Kapsa", "KapsLock", "Kapyong"]);
-    expect(narrow(KAP, "kapz", [])).toEqual([]);
+    expect(names("kapl")).toEqual(["Kaplan", "Kaplowie"]);
+    expect(names("KAPS")).toEqual(["Kapsa", "KapsLock"]);
+    expect(names("ka")).toEqual(["Kapatha", "kapital", "Kaplan", "Kaplowie", "Kapsa", "KapsLock", "Kapyong"]);
+    expect(names("kapz")).toEqual([]);
   });
 
   it("leaves out who is on the board already, and stops at eight", () => {
-    expect(narrow(KAP, "kapl", ["kaplan"])).toEqual(["Kaplowie"]);
-    const many = Array.from({ length: 20 }, (_, i) => `Ka${String(i).padStart(2, "0")}`);
-    expect(narrow(many, "ka", [])).toHaveLength(MAX_SUGGESTIONS);
-    expect(narrow(many, "ka", ["ka00"])[0]).toBe("Ka01");
+    expect(names("kapl", ["kaplan"])).toEqual(["Kaplowie"]);
+    const many = Array.from({ length: 20 }, (_, i) => player(`Ka${String(i).padStart(2, "0")}`, i));
+    expect(names("ka", [], many)).toHaveLength(MAX_SUGGESTIONS);
+    expect(names("ka", ["ka00"], many)[0]).toBe("Ka01");
   });
 });
 
 describe("reading each start once", () => {
   it("asks the relays once for a start, however often it is wanted", async () => {
     const asked: string[] = [];
-    const names = new NameStarts(async (lo, hi) => {
+    const starts = new NameStarts(async (lo, hi) => {
       asked.push(`${lo}-${hi}`);
       return KAP;
     });
-    const [a, b] = await Promise.all([names.load("ka"), names.load("ka")]);
+    const both = Promise.all([starts.load("ka"), starts.load("ka")]);
+    expect(await starts.coming("ka")).toBe(KAP);
+    const [a, b] = await both;
     expect(a).toBe(KAP);
     expect(b).toBe(KAP);
-    expect(await names.load("ka")).toBe(KAP);
-    expect(names.known("ka")).toBe(KAP);
+    expect(await starts.load("ka")).toBe(KAP);
+    expect(starts.known("ka")).toBe(KAP);
+    expect(starts.coming("ka")).toBeUndefined();
     expect(asked).toEqual(["ka-kb"]);
   });
 
   it("asks again after a failed read", async () => {
     let calls = 0;
-    const names = new NameStarts(async () => {
+    const quill = [player("Quill")];
+    const starts = new NameStarts(async () => {
       calls += 1;
       if (calls === 1) throw new Error("429");
-      return ["Quill"];
+      return quill;
     });
-    await expect(names.load("qu")).rejects.toThrow("429");
-    expect(names.known("qu")).toBeUndefined();
-    expect(await names.load("qu")).toEqual(["Quill"]);
+    await expect(starts.load("qu")).rejects.toThrow("429");
+    expect(starts.known("qu")).toBeUndefined();
+    expect(await starts.load("qu")).toBe(quill);
     expect(calls).toBe(2);
   });
 });

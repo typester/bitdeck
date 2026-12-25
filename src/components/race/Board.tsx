@@ -1,5 +1,7 @@
 import { useSortable } from "@dnd-kit/react/sortable";
 import { X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Busy } from "#components/Busy.tsx";
 import { MoveBoard, Players, RemoveBoard, SkillPicker } from "#components/race/Controls.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip.tsx";
 import type { ActivityText } from "#race/activity.ts";
@@ -87,9 +89,9 @@ function RemovePlayer({ index, rowKey, name }: { index: number; rowKey: string; 
   );
 }
 
-function unrankedText(u: Unranked): string {
+function unrankedText(u: Unranked): ReactNode {
   if (u.state === "missing") return "No player named";
-  return u.state === "waiting" ? "…" : "";
+  return u.state === "waiting" ? <Busy label="Loading" /> : null;
 }
 
 function UnrankedName({ u }: { u: Unranked }) {
@@ -202,7 +204,7 @@ function CompactRows({ index, view, kind, windowMin }: { index: number; view: Bo
         <div key={u.key} className="group flex items-center justify-between gap-3 border-b-[1.5px] border-border px-4 py-3 last:border-b-0">
           <span className="flex min-w-0 items-center gap-2">
             <UnrankedName u={u} />
-            {unrankedText(u) ? <span className="shrink-0 text-[13.5px] font-bold text-faint">· {unrankedText(u)}</span> : null}
+            {unrankedText(u) ? <span className="flex shrink-0 items-center gap-1.5 text-[13.5px] font-bold text-faint">· {unrankedText(u)}</span> : null}
           </span>
           <RemovePlayer index={index} rowKey={u.key} name={u.name} />
         </div>

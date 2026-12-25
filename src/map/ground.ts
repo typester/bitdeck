@@ -189,6 +189,11 @@ export class Ground {
     await Promise.all([next(), next(), next()]);
   }
 
+  /** Whether a region's terrain is there. */
+  has(id: number): boolean {
+    return this.layers[id - 1] >= 0;
+  }
+
   free() {
     for (const [, t] of Object.values(this.textures)) this.gl.deleteTexture(t);
   }

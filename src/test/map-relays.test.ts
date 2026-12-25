@@ -284,6 +284,30 @@ describe("the map's feeds", () => {
     expect(of("over").at(-1)!.kinds).toEqual([]);
   });
 
+  it("say what is still to come, from the first word on, and that a question was taken in", async () => {
+    const { f, go } = await feeds();
+    const now = () => (f.tick(), of("waiting").at(-1));
+    f.ask({ type: "others", shown: true });
+    f.ask({ type: "kinds", creatures: [1], resources: [{ id: METEOR, group: null }] });
+    f.ask({ type: "regions", regions: [14], close: true });
+    expect(now()).toEqual({ type: "waiting", heard: 3, creatures: true, players: true, resources: [METEOR] });
+    await go(4);
+    expect(now()).toMatchObject({ creatures: true, players: true, resources: [METEOR] });
+    asking("enemy_mob_monitor_state")!.tell([]);
+    expect(now()).toMatchObject({ creatures: false, players: false, resources: [METEOR] });
+    asking("location_state.x >=")!.answer(`resource_id = ${METEOR}`, [rows("resource_state", [])]);
+    await go(1);
+    expect(now()).toMatchObject({ resources: [METEOR] });
+    asking(`WHERE resource_id = ${METEOR}`)!.answer(`${METEOR}`, []);
+    expect(now()).toMatchObject({ creatures: false, players: false, resources: [] });
+    told.length = 0;
+    f.tick();
+    expect(of("waiting")).toEqual([]);
+    // Nothing is changed by it, but the page has to know that it was heard.
+    f.ask({ type: "middle", e: 1, n: 1, region: 14 });
+    expect(now()).toMatchObject({ heard: 4, resources: [] });
+  });
+
   it("ask for a group at once, for another beside it, and tell of none where there is none", async () => {
     const { f, go } = await feeds();
     const [trees, ore] = [[31, 32], [41]];
@@ -457,15 +481,15 @@ describe("the map's feeds", () => {
 
     it("where they are, and in a building where its way out leads, asked for once", async () => {
       const { go, where } = await watched();
-      expect(person()).toMatchObject({ id: "77", region: 14, online: true, inside: false, path: null });
+      expect(person()).toMatchObject({ id: "77", region: 14, online: true, inside: false, path: null, sought: true });
       where(1, 2, 55, true);
-      expect(person()).toMatchObject({ inside: true, path: null });
+      expect(person()).toMatchObject({ inside: true, path: null, sought: true });
       where(2, 2, 55);
       await go(1);
       const doors = FakeSocket.all.filter((s) => s.sent.flat().some((q) => q.includes("location_state.dimension = 55")));
       expect(doors).toHaveLength(1);
       doors[0].tell([rows("portal_state", [["1", "0", 30, 60, 1]])]);
-      expect(person()).toMatchObject({ inside: true, path: [10, 20, 10, 20, expect.any(Number), 0] });
+      expect(person()).toMatchObject({ inside: true, path: [10, 20, 10, 20, expect.any(Number), 0], sought: false });
       where(12, 20, 1);
       expect(person()).toMatchObject({ inside: false });
       expect(person().path!.slice(2, 4)).toEqual([12, 20]);
@@ -483,6 +507,25 @@ describe("the map's feeds", () => {
       doors.tell([rows("portal_state", [["1", "0", 30, 60, 1]])]);
       expect(person()).toMatchObject({ inside: false });
       expect(person().path!.slice(2, 4)).toEqual([500, 600]);
+    });
+
+    it("that there is no more to come where their region knows of no place, nor a way out", async () => {
+      const { near } = await watched();
+      near.tell([]);
+      expect(person()).toMatchObject({ path: null, sought: false });
+      const { go, where } = await watched();
+      where(1, 2, 56, true);
+      await go(1);
+      asking("location_state.dimension = 56")!.tell([]);
+      expect(person()).toMatchObject({ inside: true, path: null, sought: false });
+    });
+
+    it("that nobody knows of them", async () => {
+      const { f, go } = await feeds();
+      f.ask({ type: "people", people: [PERSON] });
+      await go(2);
+      asking("user_region_state")!.tell([]);
+      expect(person()).toMatchObject({ region: null, online: false, sought: false });
     });
 
     it("that they signed out", async () => {

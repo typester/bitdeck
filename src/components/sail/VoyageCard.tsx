@@ -1,9 +1,11 @@
 import { Check, ChevronDown, ChevronUp, Copy, CopyCheck, Crosshair, MapPin, Navigation, Route, Sailboat, User, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Busy } from "#components/Busy.tsx";
 import { NameField } from "#components/NameField.tsx";
 import { floating, Small } from "#components/map/parts.tsx";
 import { count } from "#format.ts";
 import { useWatched } from "#lib/watched.ts";
+import { useSlow } from "#lib/wait.ts";
 import { cn } from "#lib/utils.ts";
 import { getMap } from "#map/view.ts";
 import { me, setMe } from "#me.ts";
@@ -154,6 +156,24 @@ function StartLine() {
   );
 }
 
+/** What the way still waits for. */
+function Coming({ from }: { from: string | null }) {
+  const who = useWatched(me);
+  const { at, lost } = useWatched(getMap().mine);
+  const unheard = useWatched(sailing.unheard);
+  const link = useWatched(getMap().live.info);
+  const slow = useSlow(true);
+  const sought = !from && !!who && !at;
+  if (!from && (!who || (lost && !at))) return null;
+  const what = sought ? who.name : "the way";
+  return (
+    <div className="mt-1 mb-1.5 flex items-center gap-2.5 text-[14px] font-extrabold text-muted-foreground">
+      {unheard || (sought && link?.status === "offline") ? "No answer from the relays, still trying" : `${slow ? "Still finding" : "Finding"} ${what}`}
+      <Busy className="text-primary" />
+    </div>
+  );
+}
+
 /** The voyage planned: how long, when it arrives, in what, and where to turn. */
 export function VoyageCard() {
   const map = getMap();
@@ -182,17 +202,25 @@ export function VoyageCard() {
           {walks?.[1] ? <span className="ml-2 text-[13px] font-bold text-muted-foreground tabular-nums">{walks[1]} tiles to go on foot</span> : null}
         </div>
       ) : way ? (
-        <>
+        <div aria-busy={voyage.old} className={cn("transition-opacity", voyage.old && "opacity-45")}>
           <div className="mt-1 flex items-baseline justify-between gap-3">
-            <span className="text-[26px] leading-8 font-black tabular-nums">{lasting(way.seconds)}</span>
+            <span className="text-[26px] leading-8 font-black tabular-nums">
+              {lasting(way.seconds)}
+              {voyage.old ? <Busy label="Finding the way" className="ml-2.5" /> : null}
+            </span>
             <span className="text-[14px] font-extrabold tabular-nums">arrives {arrival(way.seconds, minute)}</span>
           </div>
           <div className="mb-1.5 text-[12.5px] font-bold text-muted-foreground tabular-nums">
             {count(Math.round(way.tiles))} tiles{saved > 0 ? ` · ${saved} min less than the shortest way` : ""}
           </div>
-        </>
+        </div>
+      ) : voyage.way === "none" ? (
+        <div className="mt-1 mb-1.5 flex items-center gap-2.5 text-[14px] font-extrabold text-muted-foreground">
+          No way by sea
+          {voyage.old ? <Busy className="text-primary" /> : null}
+        </div>
       ) : (
-        <div className="mt-1 mb-1.5 text-[14px] font-extrabold text-muted-foreground">{voyage.way === "none" ? "No way by sea" : "…"}</div>
+        <Coming key={`${to.e} ${to.n}`} from={from?.name ?? null} />
       )}
       {way?.there ? null : (
         <>
@@ -205,7 +233,11 @@ export function VoyageCard() {
           On foot: {[walks[0] && `${walks[0]} tiles to the boat`, walks[1] && `${walks[1]} tiles from the landing`].filter(Boolean).join(", ")}
         </div>
       ) : null}
-      {way && !way.there && way.turns.length > 1 ? <Turns way={way} at={at} /> : null}
+      {way && !way.there && way.turns.length > 1 ? (
+        <div className={cn("transition-opacity", voyage.old && "opacity-45")}>
+          <Turns way={way} at={at} />
+        </div>
+      ) : null}
     </section>
   );
 }
