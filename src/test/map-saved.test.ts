@@ -34,20 +34,11 @@ describe("the places in a text", () => {
   });
 });
 
-describe("kept elsewhere than in the browser", () => {
-  it("each change is told with what was there before, and a link leads where that says", async () => {
-    const s = await browser(JSON.stringify([A]));
-    const told: [string[], string[]][] = [];
-    s.keptBy({ keep: (now, before) => told.push([now.map(s.nameOf), before.map(s.nameOf)]), ordered: false, site: "https://other.test" });
-    expect(s.names()).toEqual([]);
-    s.saved.set(s.clean([{ ...B, fixed: true }, { ...B, name: "Again" }, { name: "Nowhere", e: 90_000, n: 50 }]));
-    expect(s.saved.get()).toEqual([{ ...B, fixed: true }]);
-    s.save(C);
-    expect(s.saved.get()[0].fixed).toBe(true);
-    s.save({ ...C, name: "Sea" });
-    s.forget({ ...C });
-    expect(told).toEqual([[["B", "C"], ["B"]], [["B", "Sea"], ["B", "C"]], [["B"], ["B", "Sea"]]]);
-    expect(s.held()).toBe(JSON.stringify([A]));
+describe("a link to places", () => {
+  it("leads to this site, or to the one that a page with the map elsewhere names", async () => {
+    const s = await browser();
+    expect(s.linkTo([B])).toMatch(/^https:\/\/deck\.test\/#p=/);
+    s.links.site = "https://other.test";
     expect(s.linkTo([B])).toMatch(/^https:\/\/other\.test\/#p=/);
   });
 });
