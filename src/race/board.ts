@@ -12,7 +12,18 @@ import { Feed, type FeedEvent, type FeedInfo } from "#relay/feed.ts";
 import { query } from "#relay/oneshot.ts";
 import { shapesFor, type Row, type Shape } from "#relay/schema.ts";
 import { getSettings, updateSettings } from "#settings.ts";
-import { activitySkill, actionRowOf, currentActivity, nowText, splitVerb, type ActionRow, type Activity, type ActivityText } from "./activity.ts";
+import {
+  activitySkill,
+  actionRowOf,
+  currentActivity,
+  heldAfter,
+  nowText,
+  splitVerb,
+  type ActionRow,
+  type Activity,
+  type ActivityText,
+  type Held,
+} from "./activity.ts";
 import {
   addBoard,
   addPlayerTo,
@@ -26,7 +37,7 @@ import {
   setBoardSkill,
   type Selection,
 } from "./address.ts";
-import { craftName, Descs, GLOBAL_MODULE, type Skill } from "./descs.ts";
+import { craftName, Descs, GLOBAL_MODULE, thingKey, type Skill } from "./descs.ts";
 import { boardKind, levelProgress, rank, unrankedOf, type BoardRow, type BoardView, type Lookup } from "./ranking.ts";
 import { DEFAULT_WINDOW, XpTracker, type WindowMinutes } from "./rate.ts";
 import { countedSkills, totalLevel, totalXp } from "./totals.ts";
@@ -44,6 +55,7 @@ interface Entry {
   module: string | null;
   stacks: Map<number, number> | null;
   actions: ActionRow[];
+  held: Held | null;
   online: boolean | null;
   tracker: XpTracker;
 }
@@ -188,6 +200,7 @@ export class Race {
       module: null,
       stacks: null,
       actions: [],
+      held: null,
       online: null,
       tracker: new XpTracker(),
     };
@@ -300,6 +313,7 @@ export class Race {
       const stacks = stacksOf(exp);
       entry.tracker.observe(stacks, now, e.initial);
       entry.stacks = stacks;
+      entry.held = heldAfter(entry.actions, entry.held, now);
       entry.actions = rowsFor(e.tables, "player_action_state", id).map(actionRowOf);
       entry.online = rowsFor(e.tables, "signed_in_player_state", id).length > 0;
     }
@@ -362,6 +376,8 @@ export class Race {
     const skillId = activitySkill(activity, {
       craftSkill: (id) => d.crafts.get(id)?.skillId,
       extractionSkill: (id) => d.extractions.get(id)?.skillId,
+      interactionSkill: (id) => d.interactions.get(id)?.skillId,
+      placementSkill: (id) => d.placements.get(id)?.skillId,
       targetSkill: (t) => enemyOf(t)?.skillId,
       construction: this.skillIdNamed("Construction"),
     });
@@ -373,6 +389,23 @@ export class Race {
         return shown("Building");
       case "terraform":
         return shown("Terraforming");
+      case "pave":
+        return shown("Paving");
+      case "prospect":
+        return shown("Prospecting");
+      case "interact": {
+        const i = d.interactions.get(activity.recipeId);
+        if (!i) {
+          if (entry.module) d.wantInteraction(entry.module, activity.recipeId);
+          return shown("Working");
+        }
+        return shown(i.verb, d.placeables.get(i.placeableId) ?? "");
+      }
+      case "place": {
+        const p = d.placements.get(activity.recipeId);
+        if (!p && entry.module) d.wantPlacement(entry.module, activity.recipeId);
+        return shown("Placing", p?.item ? (d.things.get(thingKey(p.item)) ?? "") : "");
+      }
       case "craft": {
         const craft = d.crafts.get(activity.recipeId);
         if (!craft) {
@@ -428,7 +461,7 @@ export class Race {
         e.key,
         e.online === false
           ? { text: { label: "Offline", detail: "", quiet: true }, skillId: null }
-          : this.doing(e, currentActivity(e.actions, now)),
+          : this.doing(e, currentActivity(e.actions, now, e.held)),
       );
     }
 
