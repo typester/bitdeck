@@ -77,7 +77,7 @@ export function Small({ icon, label, onClick, on, faint, tip, busy }: SmallProps
 /** A panel beside the map's buttons. */
 export function Panel({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
   return (
-    <div className={cn(floating, "flex max-h-full w-[352px] max-w-[calc(100vw-90px)] flex-col")}>
+    <div className={cn(floating, "flex max-h-full w-[352px] max-w-[calc(100cqw-90px)] flex-col")}>
       <div className="flex flex-none items-center gap-0.5 p-2 pb-1.5">
         {title}
         <span className="ml-auto">

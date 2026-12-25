@@ -35,7 +35,7 @@ export function Tier({ tier, label, title, colour, on, onClick }: TierProps) {
       onClick={onClick}
       style={style}
       className={cn(
-        "grid h-[23px] w-[20px] place-items-center rounded-[7px] max-sm:h-7 max-sm:w-full max-sm:min-w-5 text-[12px] leading-none font-extrabold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "grid h-[23px] w-[20px] place-items-center rounded-[7px] @max-[640px]:h-7 @max-[640px]:w-full @max-[640px]:min-w-5 text-[12px] leading-none font-extrabold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring",
         !colour && (on ? "bg-primary text-white" : "bg-soft text-muted-foreground hover:bg-track hover:text-foreground"),
       )}
     >
@@ -68,17 +68,17 @@ export function Sorts({ sorts, names }: { sorts: Sort[]; names: ReadonlyMap<numb
     if (counts.length === kind.ids.length) return say(`T${i + 1} ${count(sum)}`);
     return say(`T${i + 1} ${sum ? `${count(sum)}+` : "nearby"}`);
   };
-  // On a phone the tiers go under the name.
+  // Where the map is as narrow as a phone the tiers go under the name.
   return (
     <div className="mb-1 px-1.5">
       {sorts.map((s) => {
         const counts = s.tiers.flatMap(told);
         return (
-          <div key={s.name} className={cn("flex min-h-[28px] items-center gap-2 max-sm:mb-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1", s.first && "mt-2 first:mt-0")}>
-            <span className="min-w-0 flex-1 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3">
+          <div key={s.name} className={cn("flex min-h-[28px] items-center gap-2 @max-[640px]:mb-2 @max-[640px]:flex-col @max-[640px]:items-stretch @max-[640px]:gap-1", s.first && "mt-2 first:mt-0")}>
+            <span className="min-w-0 flex-1 @max-[640px]:flex @max-[640px]:items-baseline @max-[640px]:justify-between @max-[640px]:gap-3">
               <span className="block text-[13px] leading-[17px] font-extrabold whitespace-nowrap">{s.name}</span>
               {counts.length ? (
-                <span className="flex flex-wrap gap-x-2 pb-0.5 text-[11.5px] leading-[13px] font-bold text-muted-foreground tabular-nums max-sm:justify-end">
+                <span className="flex flex-wrap gap-x-2 pb-0.5 text-[11.5px] leading-[13px] font-bold text-muted-foreground tabular-nums @max-[640px]:justify-end">
                   {counts.map((c) => (
                     <span key={c.key} className="whitespace-nowrap">
                       {c.text}

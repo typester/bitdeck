@@ -323,7 +323,7 @@ export function Layers({ players, onClose }: { players?: ReactNode; onClose: () 
       aria-pressed={t === tab}
       onClick={() => setTab(t)}
       className={cn(
-        "h-8 rounded-[10px] px-2 text-[13px] font-extrabold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:px-[5px] max-sm:text-[12px]",
+        "h-8 rounded-[10px] px-2 text-[13px] font-extrabold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[640px]:px-[5px] @max-[640px]:text-[12px]",
         t === tab ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >

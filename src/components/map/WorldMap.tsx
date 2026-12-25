@@ -18,13 +18,6 @@ import { sailing } from "#sail/sailing.ts";
 
 const SMALL = "pointer-events-none absolute rounded-[10px] bg-[#101418cc] text-white font-extrabold";
 const FEW = 4;
-/** Under this a panel leaves too little of the map to see a place beside it. */
-const wide = matchMedia("(min-width: 900px)");
-const useWide = () =>
-  useSyncExternalStore(
-    (l) => (wide.addEventListener("change", l), () => wide.removeEventListener("change", l)),
-    () => wide.matches,
-  );
 
 /** What the mouse is over, by it, and its coordinates in the corner. */
 function Pointed() {
@@ -125,8 +118,8 @@ export function WorldMap({ corner, notes, players }: Props) {
   const map = getMap();
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<"layers" | "claims" | "saved" | null>(null);
-  /** How much of the map a panel covers from the right, where that leaves enough of it. */
-  const covered = useWide() && open ? PANEL : 0;
+  /** How much of the map a panel covers from the right, where that leaves enough of it to see a place beside it. */
+  const covered = useWatched(map.wide) && open ? PANEL : 0;
   const me = useWatched(map.me);
   const { follow, wind } = useWatched(settings);
   const without = useWatched(map.without);
@@ -135,7 +128,8 @@ export function WorldMap({ corner, notes, players }: Props) {
   useEffect(() => {
     // Copied in the game and pasted anywhere on the map.
     const paste = (e: ClipboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
+      // Into a field it is the field's, wherever on the page that is.
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea"))) return;
       const places = placesIn(e.clipboardData?.getData("text") ?? "");
       if (places.length) openPlaces(places);
     };
@@ -176,22 +170,22 @@ export function WorldMap({ corner, notes, players }: Props) {
     if (sailing.picking.get() && places.length === 1) return sailing.sailFrom({ e: places[0].e, n: places[0].n, name: nameOf(places[0]) });
     if (places.length > 1) {
       setOpen("saved");
-      map.cover(wide.matches ? PANEL : 0);
-    } else if (!wide.matches) setOpen(null);
+      map.cover(map.wide.get() ? PANEL : 0);
+    } else if (!map.wide.get()) setOpen(null);
     map.open(places);
   }
   function go(e: number, n: number) {
-    if (!wide.matches) flip(null);
+    if (!map.wide.get()) flip(null);
     map.show(e, n);
   }
   function sail(p: Saved) {
-    if (!wide.matches) flip(null);
+    if (!map.wide.get()) flip(null);
     sailing.sailTo({ e: p.e, n: p.n, name: nameOf(p) });
   }
   return (
-    <main ref={box} className="relative min-h-0 flex-1 overflow-hidden bg-[#1b3550] select-none">
+    <main ref={box} className="@container relative min-h-0 flex-1 overflow-hidden bg-[#1b3550] select-none">
       {map.drawable ? null : <div className="absolute inset-0 grid place-items-center p-6 text-center text-[15px] font-extrabold text-white">This browser has no WebGL 2 to draw the map with</div>}
-      <div className="pointer-events-none absolute top-3 left-3 z-20 flex max-w-[calc(100%-90px)] flex-col items-start gap-2.5 max-sm:max-w-[calc(100%-76px)]">
+      <div className="pointer-events-none absolute top-3 left-3 z-20 flex max-w-[calc(100%-90px)] flex-col items-start gap-2.5 @max-[640px]:max-w-[calc(100%-76px)]">
         {open && !covered ? null : <VoyageCard />}
         {map.drawable ? <Loading /> : null}
         <Following />
