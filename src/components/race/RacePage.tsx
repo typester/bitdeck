@@ -1,3 +1,5 @@
+import { DragDropProvider } from "@dnd-kit/react";
+import { isSortable } from "@dnd-kit/react/sortable";
 import { Plus } from "lucide-react";
 import { Foot } from "#components/Foot.tsx";
 import { BoardCard, WideBoard } from "#components/race/Board.tsx";
@@ -21,15 +23,21 @@ export default function RacePage() {
         {several ? <LayoutPicker className="hidden min-[760px]:inline-flex" /> : null}
       </div>
       {snap.info.status === "offline" ? <p className="-mt-1 px-1 text-[13px] font-extrabold text-bad">The relays aren't answering. Trying again…</p> : null}
-      {several && layout === "side" ? (
-        <div className="boards">
-          {boards.map((b, i) => (
-            <BoardCard key={b.id} index={i} view={b} {...shared} />
-          ))}
-        </div>
-      ) : (
-        boards.map((b, i) => <WideBoard key={b.id} index={i} view={b} removable={several} {...shared} />)
-      )}
+      <DragDropProvider
+        onDragEnd={({ canceled, operation: { source } }) => {
+          if (!canceled && isSortable(source) && source.index !== source.initialIndex) getRace().moveBoard(source.initialIndex, source.index);
+        }}
+      >
+        {several && layout === "side" ? (
+          <div className="boards">
+            {boards.map((b, i) => (
+              <BoardCard key={b.id} index={i} view={b} {...shared} />
+            ))}
+          </div>
+        ) : (
+          boards.map((b, i) => <WideBoard key={b.id} index={i} view={b} several={several} {...shared} />)
+        )}
+      </DragDropProvider>
       {boards.length < MAX_BOARDS ? (
         <button
           type="button"

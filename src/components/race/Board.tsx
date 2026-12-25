@@ -1,5 +1,6 @@
+import { useSortable } from "@dnd-kit/react/sortable";
 import { X } from "lucide-react";
-import { Players, RemoveBoard, SkillPicker } from "#components/race/Controls.tsx";
+import { MoveBoard, Players, RemoveBoard, SkillPicker } from "#components/race/Controls.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip.tsx";
 import type { ActivityText } from "#race/activity.ts";
 import { getRace } from "#race/board.ts";
@@ -9,7 +10,8 @@ import { count, short } from "#format.ts";
 import { cn } from "#lib/utils.ts";
 import { skillColor } from "#skillColors.ts";
 
-const card = "overflow-hidden rounded-[20px] border-[1.5px] border-border bg-card shadow-[0_3px_0_var(--shade)]";
+const card =
+  "overflow-hidden rounded-[20px] border-[1.5px] border-border bg-card shadow-[0_3px_0_var(--shade)] transition-[rotate,box-shadow] data-[dnd-dragging]:shadow-[0_18px_40px_-12px_rgb(0_0_0/0.28)]";
 
 function Dot({ online }: { online: boolean | null }) {
   return (
@@ -226,24 +228,26 @@ export function WideBoard({
   skills,
   full,
   windowMin,
-  removable,
+  several,
 }: {
   index: number;
   view: BoardView;
   skills: Skill[];
   full: boolean;
   windowMin: number;
-  removable: boolean;
+  several: boolean;
 }) {
   const note = notice(view, skills);
+  const { ref, handleRef } = useSortable({ id: view.id, index, disabled: !several });
   return (
-    <div className={card}>
+    <div ref={ref} className={card}>
       <div className="flex items-start gap-3 border-b-[1.5px] border-border p-4 last:border-b-0 sm:items-center sm:px-5">
+        {several ? <MoveBoard handleRef={handleRef} title={view.title} /> : null}
         <div className="flex min-w-0 flex-1 flex-col gap-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
           <SkillPicker index={index} skills={skills} skill={view.skill} showLabel />
           <Players index={index} chips={view.chips} full={full} />
         </div>
-        {removable ? <RemoveBoard index={index} title={view.title} /> : null}
+        {several ? <RemoveBoard index={index} title={view.title} /> : null}
       </div>
       {note ? <p className="border-b-[1.5px] border-border px-5 py-4 text-[14px] font-extrabold text-muted-foreground last:border-b-0">{note}</p> : null}
       <div className="hidden sm:block">
@@ -271,10 +275,13 @@ export function BoardCard({
   windowMin: number;
 }) {
   const note = notice(view, skills);
+  const { ref, handleRef } = useSortable({ id: view.id, index });
   return (
-    <div className={card}>
-      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5">
+    <div ref={ref} className={cn(card, "data-[dnd-dragging]:rotate-[1.2deg]")}>
+      <div className="flex items-center gap-2 px-4 pt-3.5 pb-2.5">
+        <MoveBoard handleRef={handleRef} title={view.title} />
         <SkillPicker index={index} skills={skills} skill={view.skill} />
+        <span className="flex-1" />
         <RemoveBoard index={index} title={view.title} />
       </div>
       <div className="border-b-[1.5px] border-border px-4 pb-3">

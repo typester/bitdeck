@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { actionRowOf, activitySkill, currentActivity, nowText, RECENT_MS, splitVerb, type SkillSources } from "#race/activity.ts";
-import { craftName, type Craft } from "#race/descs.ts";
+import { actionRowOf, activitySkill, currentActivity, heldAfter, HOLD_MS, nowText, RECENT_MS, splitVerb, type SkillSources } from "#race/activity.ts";
+import { craftName, interactionOf, placementOf, type Craft } from "#race/descs.ts";
 
 const NOW = 1_797_858_100_000;
 const TARGET = "504403159992812606";
@@ -35,6 +35,36 @@ describe("what a player is doing", () => {
     expect(currentActivity([], NOW)).toEqual({ kind: "idle" });
   });
 
+  it("reads work on what is placed, placing it, paving and prospecting", () => {
+    expect(currentActivity([actionRowOf(base("InteractPlaceable", 947132914, 1000))], NOW)).toEqual({ kind: "interact", recipeId: 947132914 });
+    expect(currentActivity([actionRowOf(base("interactPlaceable", 947132914, 1000))], NOW)).toEqual({ kind: "interact", recipeId: 947132914 });
+    expect(currentActivity([actionRowOf(base("placePlaceable", 29103673, 1000))], NOW)).toEqual({ kind: "place", recipeId: 29103673 });
+    expect(currentActivity([actionRowOf(base("PaveTile", null, 1000))], NOW)).toEqual({ kind: "pave" });
+    expect(currentActivity([actionRowOf(base("prospect", null, 1000))], NOW)).toEqual({ kind: "prospect" });
+    expect(currentActivity([actionRowOf(base("DeployableMove", null, 1000))], NOW)).toEqual({ kind: "idle" });
+  });
+
+  it("holds the last action over the way to the next crop, and lets it go after that", () => {
+    const harvest = [base("InteractPlaceable", 7, 1_000)].map(actionRowOf);
+    const step = [base("DeployableMove", null, 0)].map(actionRowOf);
+    const held = heldAfter(harvest, null, NOW);
+    expect(currentActivity(step, NOW, held)).toEqual({ kind: "interact", recipeId: 7 });
+    // Step after step says nothing new, and does not hold it any longer.
+    const later = heldAfter(step, held, NOW + 5_000);
+    expect(currentActivity(step, NOW + HOLD_MS, later)).toEqual({ kind: "interact", recipeId: 7 });
+    expect(currentActivity(step, NOW + HOLD_MS + 1, later)).toEqual({ kind: "idle" });
+    // What they do now goes before it.
+    expect(currentActivity([actionRowOf(base("Craft", 5, 0))], NOW, held)).toEqual({ kind: "craft", recipeId: 5 });
+  });
+
+  it("reads what is placed and the work on it from their rows", () => {
+    const xp = [{ skill_id: 11, quantity: 13.6 }];
+    expect(interactionOf({ verb_phrase: "Harvest", placeable_id: 1277967241, experience_per_progress: xp })).toEqual({ verb: "Harvest", placeableId: 1277967241, skillId: 11 });
+    expect(interactionOf({ verb_phrase: "Fertilizer", placeable_id: 5, experience_per_progress: [{ skill_id: 0, quantity: 0 }] })).toEqual({ verb: "Fertilize", placeableId: 5, skillId: null });
+    expect(placementOf({ input_item: { item_id: 21938971, item_type: "Item" }, level_requirements: [{ skill_id: 11, level: 100 }] })).toEqual({ item: { kind: "Item", id: 21938971 }, skillId: 11 });
+    expect(placementOf({ input_item: null, level_requirements: [] })).toEqual({ item: null, skillId: null });
+  });
+
   it("names a craft from its pattern and splits off the verb", () => {
     const things = new Map([["Cargo:1", "Ornate Animal Output"], ["Item:2", "Ornate Raw Pelt"], ["Item:3", "Ornate Cleaned Pelt"]]);
     const harvest: Craft = { pattern: "Harvest {0}", out: { kind: "Cargo", id: 1 }, in: null, skillId: 9 };
@@ -52,6 +82,8 @@ describe("the skill an activity trains, and what a board shows of it", () => {
   const sources: SkillSources = {
     craftSkill: (id) => ({ 411871375: 9, 1877939003: 8 })[id],
     extractionSkill: (id) => ({ 7: 2 })[id],
+    interactionSkill: (id) => ({ 947132914: 11 })[id],
+    placementSkill: (id) => ({ 29103673: 9 })[id],
     targetSkill: (t) => (t === TARGET ? 9 : undefined),
     construction: 15,
   };
@@ -65,6 +97,10 @@ describe("the skill an activity trains, and what a board shows of it", () => {
     expect(activitySkill({ kind: "attack", target: TARGET }, sources)).toBe(9);
     expect(activitySkill({ kind: "build" }, sources)).toBe(15);
     expect(activitySkill({ kind: "terraform" }, sources)).toBe(15);
+    expect(activitySkill({ kind: "pave" }, sources)).toBe(15);
+    expect(activitySkill({ kind: "interact", recipeId: 947132914 }, sources)).toBe(11);
+    expect(activitySkill({ kind: "place", recipeId: 29103673 }, sources)).toBe(9);
+    expect(activitySkill({ kind: "prospect" }, sources)).toBeNull();
     expect(activitySkill({ kind: "idle" }, sources)).toBeNull();
     expect(activitySkill({ kind: "craft", recipeId: 5 }, sources)).toBeNull();
   });

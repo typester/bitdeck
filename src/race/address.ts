@@ -141,6 +141,13 @@ export function removeBoard(sel: Selection, index: number): Selection {
   return { ...sel, boards: boards.length ? boards : [emptyBoard()] };
 }
 
+/** Puts a board where another is, those between making room. */
+export function moveBoard(sel: Selection, from: number, to: number): Selection {
+  const boards = [...sel.boards];
+  boards.splice(to, 0, ...boards.splice(from, 1));
+  return { ...sel, boards };
+}
+
 export function setBoardSkill(sel: Selection, index: number, skill: number): Selection {
   return { ...sel, boards: sel.boards.map((b, i) => (i === index ? { ...b, skill } : b)) };
 }

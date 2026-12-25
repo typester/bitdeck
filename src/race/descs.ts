@@ -1,5 +1,6 @@
 // The game's static rows the page names things with, read from idc-global as they come up and kept in localStorage
-// for a week: the skills, crafting and gathering recipes, item, cargo and resource names, and the enemies.
+// for a week: the skills, crafting and gathering recipes, item, cargo and resource names, and the enemies. What is
+// placed and the work on it, crops above all, only the regions' modules have.
 
 import { query } from "#relay/oneshot.ts";
 import type { Row } from "#relay/schema.ts";
@@ -18,6 +19,8 @@ export const GLOBAL_TABLES = [
   "user_state",
   "user_region_state",
 ];
+
+const PLACED_TABLES = ["placeable_interaction_desc", "placeable_placement_desc", "placeable_desc"];
 
 export interface Skill {
   id: number;
@@ -44,6 +47,19 @@ export interface Extraction {
   skillId: number | null;
 }
 
+/** Work on something placed: the game's word for it ("Harvest") and what it is done to. */
+export interface Interaction {
+  verb: string;
+  placeableId: number;
+  skillId: number | null;
+}
+
+/** Placing something: the item it takes (seeds, a lure) and the skill it asks for. */
+export interface Placement {
+  item: ThingRef | null;
+  skillId: number | null;
+}
+
 export interface Enemy {
   name: string;
   huntable: boolean;
@@ -51,7 +67,7 @@ export interface Enemy {
   skillId: number | null;
 }
 
-const STORE_KEY = "descs:v2";
+const STORE_KEY = "descs:v3";
 const KEEP_MS = 7 * 86_400_000;
 const RETRY_MISS_MS = 3_600_000;
 
@@ -80,6 +96,24 @@ export function extractionOf(r: Row): Extraction {
   };
 }
 
+export function interactionOf(r: Row): Interaction {
+  const verb = String(r.verb_phrase ?? "");
+  return {
+    // The one verb of the game's that is none.
+    verb: verb === "Fertilizer" ? "Fertilize" : verb,
+    placeableId: Number(r.placeable_id),
+    skillId: ((r.experience_per_progress as Xp[]) ?? [])[0]?.skill_id || null,
+  };
+}
+
+export function placementOf(r: Row): Placement {
+  const item = r.input_item as Stack | null;
+  return {
+    item: item ? { kind: kindOf(item.item_type), id: Number(item.item_id) } : null,
+    skillId: ((r.level_requirements as Xp[]) ?? [])[0]?.skill_id || null,
+  };
+}
+
 /** A craft's name as the game shows it, or null while a name in it is not known yet. */
 export function craftName(craft: Craft, things: Map<string, string>): string | null {
   let name = craft.pattern;
@@ -96,9 +130,25 @@ export function craftName(craft: Craft, things: Map<string, string>): string | n
   return name.trim();
 }
 
-type Wanted = { crafts: Set<number>; extractions: Set<number>; things: Set<string>; resources: Set<number> };
+interface Wanted {
+  crafts: Set<number>;
+  extractions: Set<number>;
+  things: Set<string>;
+  resources: Set<number>;
+  interactions: Set<number>;
+  placements: Set<number>;
+  placeables: Set<number>;
+}
 
-const emptyWanted = (): Wanted => ({ crafts: new Set(), extractions: new Set(), things: new Set(), resources: new Set() });
+const emptyWanted = (): Wanted => ({
+  crafts: new Set(),
+  extractions: new Set(),
+  things: new Set(),
+  resources: new Set(),
+  interactions: new Set(),
+  placements: new Set(),
+  placeables: new Set(),
+});
 
 export class Descs {
   skills = new Map<number, Skill>();
@@ -107,7 +157,12 @@ export class Descs {
   things = new Map<string, string>();
   resources = new Map<number, string>();
   enemies = new Map<number, Enemy>();
+  interactions = new Map<number, Interaction>();
+  placements = new Map<number, Placement>();
+  placeables = new Map<number, string>();
 
+  /** The region asked for what is placed: they all have the same. */
+  private region: string | null = null;
   private wanted = emptyWanted();
   private missed = new Map<string, number>();
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -122,6 +177,7 @@ export class Descs {
   private load() {
     try {
       localStorage.removeItem("descs:v1");
+      localStorage.removeItem("descs:v2");
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null");
       if (!saved || Date.now() - saved.at > KEEP_MS) return;
       this.savedAt = saved.at;
@@ -131,6 +187,9 @@ export class Descs {
       this.things = new Map(saved.things);
       this.resources = new Map(saved.resources);
       this.enemies = new Map(saved.enemies);
+      this.interactions = new Map(saved.interactions);
+      this.placements = new Map(saved.placements);
+      this.placeables = new Map(saved.placeables);
     } catch {
       // A broken copy is read again from the relays.
     }
@@ -148,6 +207,9 @@ export class Descs {
           things: [...this.things],
           resources: [...this.resources],
           enemies: [...this.enemies],
+          interactions: [...this.interactions],
+          placements: [...this.placements],
+          placeables: [...this.placeables],
         }),
       );
     } catch {
@@ -176,6 +238,17 @@ export class Descs {
   wantExtraction(id: number) {
     this.want(this.wanted.extractions, this.extractions, [id], "extraction");
   }
+  wantInteraction(module: string, id: number) {
+    this.region = module;
+    this.want(this.wanted.interactions, this.interactions, [id], "interaction");
+  }
+  wantPlacement(module: string, id: number) {
+    this.region = module;
+    this.want(this.wanted.placements, this.placements, [id], "placement");
+  }
+  private wantPlaceables(ids: Iterable<number>) {
+    this.want(this.wanted.placeables, this.placeables, ids, "placeable");
+  }
   private wantThings(keys: Iterable<string>) {
     this.want(this.wanted.things, this.things, keys, "thing");
   }
@@ -202,12 +275,21 @@ export class Descs {
       queries.push(`SELECT * FROM ${kind === "Cargo" ? "cargo_desc" : "item_desc"} WHERE id = ${Number(id)}`);
     }
     for (const id of w.resources) queries.push(`SELECT * FROM resource_desc WHERE id = ${id}`);
-    if (!queries.length) return;
+    const placed = [
+      ...[...w.interactions].map((id) => `SELECT * FROM placeable_interaction_desc WHERE id = ${id}`),
+      ...[...w.placements].map((id) => `SELECT * FROM placeable_placement_desc WHERE id = ${id}`),
+      ...[...w.placeables].map((id) => `SELECT * FROM placeable_desc WHERE id = ${id}`),
+    ];
+    if (!queries.length && !placed.length) return;
 
     this.busy = true;
     let rows: Map<string, Row[]>;
     try {
-      rows = await query(GLOBAL_MODULE, GLOBAL_TABLES, queries);
+      const [ours, theirs] = await Promise.all([
+        queries.length ? query(GLOBAL_MODULE, GLOBAL_TABLES, queries) : null,
+        placed.length && this.region ? query(this.region, PLACED_TABLES, placed) : null,
+      ]);
+      rows = new Map([...(ours ?? []), ...(theirs ?? [])]);
     } catch {
       // Both relays failed: ask again shortly.
       this.busy = false;
@@ -215,6 +297,9 @@ export class Descs {
       w.extractions.forEach((id) => this.wanted.extractions.add(id));
       w.things.forEach((k) => this.wanted.things.add(k));
       w.resources.forEach((id) => this.wanted.resources.add(id));
+      w.interactions.forEach((id) => this.wanted.interactions.add(id));
+      w.placements.forEach((id) => this.wanted.placements.add(id));
+      w.placeables.forEach((id) => this.wanted.placeables.add(id));
       this.timer = setTimeout(() => void this.flush(), 10_000);
       return;
     }
@@ -251,6 +336,24 @@ export class Descs {
     }
     for (const id of w.extractions) if (!this.extractions.has(id)) this.missed.set(`extraction:${id}`, now);
 
+    const placeables: number[] = [];
+    for (const r of rows.get("placeable_interaction_desc") ?? []) {
+      const i = interactionOf(r);
+      this.interactions.set(Number(r.id), i);
+      placeables.push(i.placeableId);
+    }
+    for (const id of w.interactions) if (!this.interactions.has(id)) this.missed.set(`interaction:${id}`, now);
+
+    for (const r of rows.get("placeable_placement_desc") ?? []) {
+      const p = placementOf(r);
+      this.placements.set(Number(r.id), p);
+      if (p.item) names.push(thingKey(p.item));
+    }
+    for (const id of w.placements) if (!this.placements.has(id)) this.missed.set(`placement:${id}`, now);
+
+    for (const r of rows.get("placeable_desc") ?? []) this.placeables.set(Number(r.id), String(r.name));
+    for (const id of w.placeables) if (!this.placeables.has(id)) this.missed.set(`placeable:${id}`, now);
+
     for (const [table, kind] of [["item_desc", "Item"], ["cargo_desc", "Cargo"]] as const) {
       for (const r of rows.get(table) ?? []) this.things.set(thingKey({ kind, id: Number(r.id) }), String(r.name));
     }
@@ -262,6 +365,7 @@ export class Descs {
     this.save();
     this.wantThings(names);
     this.wantResources(resources);
+    this.wantPlaceables(placeables);
     this.onChange();
   }
 }
