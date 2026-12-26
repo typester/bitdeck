@@ -10,8 +10,6 @@ export interface Saved {
   name: string;
   e: number;
   n: number;
-  /** One that stays. */
-  fixed?: boolean;
 }
 
 const KEY = "places:v1";
@@ -25,13 +23,13 @@ const WORLD = 12_800;
 export const same = (a: Pick<Saved, "e" | "n">, b: Pick<Saved, "e" | "n">): boolean => Math.abs(a.e - b.e) < 1 && Math.abs(a.n - b.n) < 1;
 
 /** Whole tiles in the world, a name of a bearable length, each place once: all that is ever kept or shown. */
-export function clean(all: unknown): Saved[] {
+function clean(all: unknown): Saved[] {
   const out: Saved[] = [];
   for (const p of Array.isArray(all) ? all : []) {
     if (out.length === MOST) break;
-    const { name, e, n, fixed } = (p ?? {}) as Record<string, unknown>;
+    const { name, e, n } = (p ?? {}) as Record<string, unknown>;
     if (typeof name !== "string" || typeof e !== "number" || typeof n !== "number") continue;
-    const place: Saved = { name: name.trim().slice(0, LONGEST), e: Math.round(e), n: Math.round(n), ...(fixed === true && { fixed }) };
+    const place: Saved = { name: name.trim().slice(0, LONGEST), e: Math.round(e), n: Math.round(n) };
     if (!(place.e > 0 && place.n > 0 && place.e < WORLD && place.n < WORLD) || out.some((x) => same(x, place))) continue;
     out.push(place);
   }
@@ -50,40 +48,18 @@ export const saved = new Watched<Saved[]>(read());
 /** Those a link or a paste brought, until they are kept or let go. */
 export const offered = new Watched<Saved[]>([]);
 
-/** What keeps them: told of each change with those now and those before. */
-export interface Keeper {
-  keep(now: Saved[], before: Saved[]): void;
-  /** Whether they stay in the order they are put in. */
-  ordered: boolean;
-  /** Where a link to them leads. */
-  site: string;
-}
+/** Where a link to them leads: this site, unless a page that has the map elsewhere names another. */
+export const links = { site: globalThis.location?.origin };
 
-const browser: Keeper = {
-  keep(now) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(now));
-    } catch {
-      // Not kept: they last until the page closes.
-    }
-  },
-  ordered: true,
-  site: globalThis.location?.origin,
-};
-export let keeper = browser;
-
-/** Has another keep them, from the first on: what it holds is put into `saved`, by `clean`, or one left out there would pass for one let go of. */
-export function keptBy(other: Keeper) {
-  keeper = other;
-  saved.set([]);
-}
-
-if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.key === KEY && keeper === browser && saved.set(read()));
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.key === KEY && saved.set(read()));
 
 function keep(all: Saved[]) {
-  const before = saved.get();
   saved.set(clean(all));
-  keeper.keep(saved.get(), before);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(saved.get()));
+  } catch {
+    // Not kept: they last until the page closes.
+  }
 }
 
 export const nameOf = ({ name, e, n }: Saved): string => name || `${n}, ${e}`;
@@ -127,12 +103,12 @@ const ALONE = /^[\s([]*(?:n[\s:.=]*)?(\d+(?:\.\d+)?)(?:\s*n)?[\s,;/]+(?:e[\s:.=]
 
 /** The places in a text: the game's own links, (coord=N,E) or [a name](coord=N,E), as many as there are; or two numbers alone. */
 export function placesIn(text: string): Saved[] {
-  const links = [...text.matchAll(/(?:\[([^[\]]{0,200})\] ?)?\(coord=(\d+),\s*(\d+)\)/g)].map(([, name = "", n, e]) => [name, n, e]);
-  const [, n, e] = links.length ? [] : (ALONE.exec(text) ?? []);
-  return clean([...links, ...(n && e ? [["", n, e]] : [])].map((x) => ({ name: x[0], e: Number(x[2]), n: Number(x[1]) })));
+  const linked = [...text.matchAll(/(?:\[([^[\]]{0,200})\] ?)?\(coord=(\d+),\s*(\d+)\)/g)].map(([, name = "", n, e]) => [name, n, e]);
+  const [, n, e] = linked.length ? [] : (ALONE.exec(text) ?? []);
+  return clean([...linked, ...(n && e ? [["", n, e]] : [])].map((x) => ({ name: x[0], e: Number(x[2]), n: Number(x[1]) })));
 }
 
-export const linkTo = (places: Saved[]): string => `${keeper.site}/#p=${toToken({ v: 1, p: places.map(({ name, e, n }) => [name, e, n]) })}`;
+export const linkTo = (places: Saved[]): string => `${links.site}/#p=${toToken({ v: 1, p: places.map(({ name, e, n }) => [name, e, n]) })}`;
 
 /** The places in the part of an address behind its #. */
 export function placesOf(hash: string): Saved[] {

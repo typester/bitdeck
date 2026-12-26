@@ -7,7 +7,7 @@ import { useMoving } from "#lib/useMoving.ts";
 import { cn } from "#lib/utils.ts";
 import { useWatched } from "#lib/watched.ts";
 import { whereTo } from "#map/hex.ts";
-import { forget, keeper, keyOf, LONGEST, move, nameOf, offered, placesIn, putBack, same, save, saveAll, saved, type Saved } from "#map/saved.ts";
+import { forget, keyOf, LONGEST, move, nameOf, offered, placesIn, putBack, same, save, saveAll, saved, type Saved } from "#map/saved.ts";
 import { change, settings } from "#map/settings.ts";
 import { getMap } from "#map/view.ts";
 import { sailing } from "#sail/sailing.ts";
@@ -181,14 +181,14 @@ export function SavedPlaces({ onOpen, onGo, onSail, onClose }: SavedPlacesProps)
                 </span>
               }
             >
-              <div {...(keeper.ordered ? row : {})} className="relative flex flex-wrap gap-0">
+              <div {...row} className="relative flex flex-wrap gap-0">
                 {order.map((p) => (
                   <div key={keyOf(p)} data-key={keyOf(p)} className={cn("group/row flex w-full items-center rounded-[10px]", keyOf(p) === held?.key && "z-10 shadow-lg")}>
-                    {keeper.ordered ? <GripVertical className="size-3.5 flex-none cursor-grab text-faint opacity-50 group-hover/row:opacity-100" strokeWidth={2.4} /> : null}
+                    <GripVertical className="size-3.5 flex-none cursor-grab text-faint opacity-50 group-hover/row:opacity-100" strokeWidth={2.4} />
                     <div className="min-w-0 flex-1">
                       <Place place={p} lead={<Slot>{bound && same(bound, p) ? <BoatIcon /> : <StarIcon />}</Slot>} own onGo={onGo} onSail={onSail} />
                     </div>
-                    {p.fixed ? null : <Small icon={X} label={`Remove ${nameOf(p)}`} onClick={() => drop(p)} faint />}
+                    <Small icon={X} label={`Remove ${nameOf(p)}`} onClick={() => drop(p)} faint />
                   </div>
                 ))}
               </div>
