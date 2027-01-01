@@ -9,6 +9,9 @@ export const INK = "#101418";
 /** A resource inside a cave: its mark on a dark hole twice as wide, in the caves' brown. */
 export const HOLE = { fill: "#18110e", ink: "#6d4c41" };
 export const AWAY = "#9e9e9e";
+/** A mark of somebody's own in the dot's place, as paths in a square of 24: the first filled in their colour, the rest drawn on it. */
+export type Figure = readonly string[];
+export const FIGURE = { size: 20, line: "#ffffff", width: 2.8 };
 /** Where a boat goes: Lucide's sailboat, ISC, in a square of 24 on a disc of this colour. */
 export const BOAT = {
   paths: [

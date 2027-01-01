@@ -1,7 +1,7 @@
 import { cn } from "#lib/utils.ts";
 import { BADGES, type Badge } from "#map/badges.ts";
 import type { Hit } from "#map/hits.ts";
-import { BOAT, INK, STAR, type Shape } from "#map/look.ts";
+import { BOAT, FIGURE, INK, STAR, type Figure, type Shape } from "#map/look.ts";
 
 /** A mark as the map draws it: in the circle that fills the picture. */
 export function Mark({ shape, colour, size = 16, className }: { shape: Shape; colour: string; size?: number; className?: string }) {
@@ -48,9 +48,19 @@ export function BoatIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+export function FigureIcon({ figure: [body, ...lines], colour, size = 18, className }: { figure: Figure; colour: string; size?: number; className?: string }) {
+  return (
+    <svg viewBox="-1 -1 26 26" width={size} height={size} aria-hidden="true" className={cn("flex-none", className)} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d={body} fill={colour} stroke={INK} strokeWidth={2.4} />
+      <g stroke={FIGURE.line} strokeWidth={FIGURE.width}>{lines.map((d) => <path key={d} d={d} />)}</g>
+    </svg>
+  );
+}
+
 export function HitIcon({ icon }: { icon: Hit["icon"] }) {
   if ("star" in icon) return <StarIcon kept={icon.star === "kept"} />;
   if ("badge" in icon) return <BadgeIcon badge={icon.badge} />;
+  if ("figure" in icon) return <FigureIcon {...icon} />;
   return (
     <span className="grid size-[18px] flex-none place-items-center">
       <Mark {...icon} size={14} />
