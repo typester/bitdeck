@@ -1,6 +1,7 @@
 // What the map shows, chosen in this browser, and where it was last looking.
 
 import { Watched } from "#lib/watched.ts";
+import { Kept } from "#own.ts";
 import type { Camera } from "./camera.ts";
 import type { PlaceKind } from "./messages.ts";
 
@@ -77,42 +78,27 @@ export const START: MapSettings = {
   resourcesBy: "tiers",
 };
 
-const [KEY, CAMERA_KEY] = ["map:v1", "map:camera:v1"];
+/** Whom the map goes along with, the character's colour and the view are the page's own. */
+const kept = new Kept<MapSettings>("map:v1", ["follow", "me"]);
+const view = new Kept<Camera>("map:camera:v1", ["e", "n", "scale"]);
 
-function saved<T>(key: string): Partial<T> | null {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    return value && typeof value === "object" ? (value as Partial<T>) : null;
-  } catch {
-    return null;
-  }
-}
-
-function keep(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Not kept: it lasts until the page closes.
-  }
-}
-
-const read = (): MapSettings => ({ ...START, ...saved<MapSettings>(KEY) });
+const read = (): MapSettings => ({ ...START, ...kept.read() });
 export const settings = new Watched<MapSettings>(read());
 
 // Two windows show the same.
-if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.key === KEY && settings.set(read()));
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => kept.keys.includes(e.key ?? "") && settings.set(read()));
 
 /** Only what was ever changed is kept, so that the rest is as it is for everybody new. */
 export function change(over: Partial<MapSettings>) {
   settings.set({ ...settings.get(), ...over });
-  keep(KEY, { ...saved<MapSettings>(KEY), ...over });
+  kept.write(over);
 }
 
 export const lastCamera = (): Camera | null => {
-  const c = saved<Camera>(CAMERA_KEY);
-  return c && [c.e, c.n, c.scale].every(Number.isFinite) ? (c as Camera) : null;
+  const c = view.read();
+  return [c.e, c.n, c.scale].every(Number.isFinite) ? (c as Camera) : null;
 };
-export const keepCamera = (camera: Camera) => keep(CAMERA_KEY, camera);
+export const keepCamera = (camera: Camera) => view.write(camera);
 
 const nextColour = (): string => {
   const { picks, tracked } = settings.get();
