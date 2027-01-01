@@ -1,6 +1,8 @@
-// The visitor's character, by the name they gave: the same on every page, and kept in this browser alone.
+// The visitor's character, by the name they gave: the same on every page but one that has its own, and kept in this browser
+// alone.
 
 import { Watched } from "#lib/watched.ts";
+import { ownKey } from "#own.ts";
 
 export interface Me {
   id: string;
@@ -8,7 +10,7 @@ export interface Me {
   name: string;
 }
 
-const KEY = "me:v1";
+const KEY = ownKey("me:v1");
 
 function read(): Me | null {
   try {

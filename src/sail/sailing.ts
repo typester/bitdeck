@@ -2,6 +2,7 @@
 
 import { Watched } from "#lib/watched.ts";
 import { me } from "#me.ts";
+import { ownKey } from "#own.ts";
 import type { Place, PlannerAsk, PlannerTold, Way } from "./messages.ts";
 import { readBoats, readSailor, type BoatKind, type Sailor } from "./sailor.ts";
 import PlannerWorker from "./worker.ts?worker";
@@ -32,7 +33,7 @@ interface Chosen {
 }
 
 const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const [KEY, VOYAGE_KEY] = ["sail:v1", "sail:voyage:v1"];
+const [KEY, VOYAGE_KEY] = [ownKey("sail:v1"), ownKey("sail:voyage:v1")];
 const START: Chosen = { boat: null, level: 50 };
 /** For who has none: the boat most sail far in. */
 const USUAL = "Clipper (I)";

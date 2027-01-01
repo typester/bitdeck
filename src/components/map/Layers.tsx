@@ -103,7 +103,7 @@ function Players({ more }: { more?: ReactNode }) {
     <Section title="Players" side={<Small icon={adding ? X : Plus} label={adding ? "Done" : "Track a player"} tip onClick={() => setAdding(!adding)} />}>
       {adding ? <NameField label="Player's name" without={[...s.tracked.map((t) => t.name), ...(me ? [me.name] : [])]} onPick={track} onDone={() => setAdding(false)} /> : null}
       {me ? <Row lead={<Swatch shape="circle" colour={s.me} of="you" onPick={(c) => change({ me: c })} />} of="you" name={<Followed id={me.id} name={me.name} />} below={status(me.id)} /> : null}
-      {s.tracked.map((t) => (
+      {s.tracked.filter((t) => t.id !== me?.id).map((t) => (
         <Row
           key={t.id}
           lead={<Swatch shape="circle" colour={t.colour} of={t.name} onPick={(c) => retrack(t.id, { colour: c })} />}
