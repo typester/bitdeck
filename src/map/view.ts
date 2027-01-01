@@ -13,7 +13,7 @@ import { ROW } from "./hex.ts";
 import { under, type Hit, type Pin } from "./hits.ts";
 import { loadKinds, type Kind, type Kinds } from "./kinds.ts";
 import { clock, MapLive } from "./live.ts";
-import { BADGE, HOLE, INK, MARK, RIM } from "./look.ts";
+import { BADGE, HOLE, INK, MARK, RIM, type Figure } from "./look.ts";
 import { MarkDrawing } from "./marks.ts";
 import { OTHERS, type Layer, type Person, type Wanted, type Whereabouts } from "./messages.ts";
 import { drawOver, type Winds } from "./over.ts";
@@ -64,6 +64,7 @@ export interface Guest extends Person {
   /** What they are, told before how they are. */
   note: string;
   colour: string;
+  figure?: Figure;
 }
 
 export class MapView {
@@ -351,7 +352,7 @@ export class MapView {
   }
 
   /** The character, the tracked ones shown, and the guests signed in. */
-  private people() {
+  private people(): (Pick<Guest, "id" | "name" | "colour" | "figure"> & { status: Status })[] {
     const s = settings.get();
     const me = this.me.get();
     const tracked = s.tracked.filter((t) => t.shown && t.id !== me?.id);
@@ -360,7 +361,7 @@ export class MapView {
     return [
       ...(me ? [{ id: me.id, name: me.name, colour: s.me, status: this.status(me.id) }] : []),
       ...tracked.map((t) => ({ id: t.id, name: t.name, colour: t.colour, status: this.status(t.id) })),
-      ...guests.map((g) => ({ id: g.id, name: g.name, colour: g.colour, status: noted(this.status(g.id), g.note) })),
+      ...guests.map((g) => ({ id: g.id, name: g.name, colour: g.colour, figure: g.figure, status: noted(this.status(g.id), g.note) })),
     ];
   }
 
@@ -453,7 +454,7 @@ export class MapView {
       dpr: this.dpr,
       marks: s.size,
       world: this.world.get(),
-      people: this.people().map((p) => ({ name: p.id === s.follow && p.id === this.me.get()?.id ? null : p.name, colour: p.colour, status: p.status, toward: this.whereabouts(p.id)?.toward ?? null })),
+      people: this.people().map((p) => ({ name: p.id === s.follow && p.id === this.me.get()?.id ? null : p.name, colour: p.colour, figure: p.figure, status: p.status, toward: this.whereabouts(p.id)?.toward ?? null })),
       voyage: voyage && { ...voyage, at: mine ?? (voyage.from && [voyage.from.e, voyage.from.n]), marked: sailing.byHand },
       bound: sailing.bound.get(),
       winds: s.wind ? this.winds : null,
@@ -595,7 +596,7 @@ export class MapView {
         kinds: this.kinds.get(),
         picked: this.picks,
         spots: spotsAt(levelOf(camera.scale), this.live.places.get().values(), settings.get(), this.live.known.get()),
-        people: this.people().map((p) => ({ id: p.id, name: p.name, colour: p.colour, at: p.status.at, note: p.status.text })),
+        people: this.people().map((p) => ({ id: p.id, name: p.name, colour: p.colour, figure: p.figure, at: p.status.at, note: p.status.text })),
         stars: this.stars(),
       },
       x,

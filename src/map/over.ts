@@ -3,7 +3,7 @@
 
 import { toScreen, type Camera, type Size } from "./camera.ts";
 import type { WorldFile } from "./ground.ts";
-import { AWAY, BOAT, INK, MARK, STAR } from "./look.ts";
+import { AWAY, BOAT, FIGURE, INK, MARK, STAR, type Figure } from "./look.ts";
 import type { Square } from "./messages.ts";
 import type { Turn } from "#sail/messages.ts";
 import type { End, Voyage } from "#sail/sailing.ts";
@@ -32,7 +32,7 @@ export interface Over {
   marks: number;
   world: WorldFile | null;
   /** The first over the rest, its name before theirs. */
-  people: { name: string | null; colour: string; status: Status; toward: [number, number] | null }[];
+  people: { name: string | null; colour: string; figure?: Figure; status: Status; toward: [number, number] | null }[];
   /** `at`: where the boat is, or sets out. `marked`: each turn is worth a mark. */
   voyage: (Voyage & { at: [number, number] | null; marked: boolean }) | null;
   /** Where the character's boat is bound for. */
@@ -47,6 +47,8 @@ export interface Over {
 
 let boat: Path2D[] | null = null;
 let star: Path2D | null = null;
+const paths = new Map<string, Path2D>();
+const pathOf = (d: string): Path2D => paths.get(d) ?? paths.set(d, new Path2D(d)).get(d)!;
 
 export function drawOver(canvas: HTMLCanvasElement, o: Over) {
   const to = canvas.getContext("2d")!;
@@ -123,9 +125,10 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
   const dot = MARK * o.marks;
   const rim = Math.min(o.marks, 1);
   const beside = dot / 2 + 5;
-  for (const { name: called, status } of o.people) {
+  const wide = FIGURE.size * Math.max(o.marks, 0.75);
+  for (const { name: called, status, figure } of o.people) {
     const at = status.at && on(...status.at);
-    if (called && at && inView(at)) name(called, at, beside, 13, status.away ? PALER : PALE, true);
+    if (called && at && inView(at)) name(called, at, figure && !status.away ? wide / 2 + 3 : beside, 13, status.away ? PALER : PALE, true);
   }
 
   const harbour = (end: End) => {
@@ -195,15 +198,41 @@ export function drawOver(canvas: HTMLCanvasElement, o: Over) {
   }
   for (const write of names) write();
 
-  for (const { status, colour, toward } of [...o.people].reverse()) {
+  /** Hollow for one gone in somewhere. */
+  const draw = ([body, ...lines]: Figure, x: number, y: number, colour: string, hollow: boolean) => {
+    const k = wide / 24;
+    to.save();
+    to.translate(x, y);
+    to.scale(k, k);
+    to.translate(-12, -12);
+    to.lineJoin = to.lineCap = "round";
+    to.strokeStyle = INK;
+    to.lineWidth = (hollow ? 4.5 : 2.5) / k;
+    to.stroke(pathOf(body));
+    to.fillStyle = hollow ? INK : colour;
+    to.fill(pathOf(body));
+    if (hollow) {
+      to.strokeStyle = colour;
+      to.lineWidth = 2 / k;
+      to.stroke(pathOf(body));
+    }
+    to.strokeStyle = FIGURE.line;
+    to.lineWidth = FIGURE.width;
+    for (const line of lines) to.stroke(pathOf(line));
+    to.restore();
+  };
+
+  for (const { status, colour, toward, figure } of [...o.people].reverse()) {
     if (!status.at) continue;
     const [x, y] = on(...status.at);
     if (!inView([x, y])) continue;
     if (toward && !status.away) {
       const [tx, ty] = on(...toward);
-      if (Math.hypot(tx - x, ty - y) > dot / 2) arrow(to, x, y, Math.atan2(ty - y, tx - x), dot / 2, rim);
+      const edge = (figure ? wide : dot) / 2;
+      if (Math.hypot(tx - x, ty - y) > edge) arrow(to, x, y, Math.atan2(ty - y, tx - x), edge, rim);
     }
-    if (status.inside || status.away) {
+    if (figure && !status.away) draw(figure, x, y, colour, status.inside);
+    else if (status.inside || status.away) {
       ring(x, y, dot * 0.5, 2.5 * o.marks, INK);
       ring(x, y, dot * 0.5, 1.5 * o.marks, status.away ? AWAY : colour);
     } else {

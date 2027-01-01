@@ -4,7 +4,7 @@ import type { Badge } from "./badges.ts";
 import { toScreen, toTiles, type Camera, type Size } from "./camera.ts";
 import type { Kind, Kinds } from "./kinds.ts";
 import type { MapLive } from "./live.ts";
-import type { Shape } from "./look.ts";
+import type { Figure, Shape } from "./look.ts";
 import { STRIDE, type Place, type Waystone } from "./messages.ts";
 import { placeAt, within } from "./paths.ts";
 import { nameOf, type Saved } from "./saved.ts";
@@ -20,7 +20,7 @@ export interface Hit {
   n: number;
   /** From the point, in pixels; a star, larger than the marks and over them, counts as half as far. */
   far: number;
-  icon: { shape: Shape; colour: string } | { badge: Badge } | { star: "kept" | "offered" };
+  icon: { shape: Shape; colour: string } | { figure: Figure; colour: string } | { badge: Badge } | { star: "kept" | "offered" };
   /** A player's. */
   person?: string;
   place?: Place;
@@ -48,7 +48,7 @@ export interface Around {
   picked: { kind: Kind; colour: string }[];
   spots: Spot[];
   /** The characters watched, the one whose map it is among them. */
-  people: { id: string; name: string; colour: string; at: [number, number] | null; note: string }[];
+  people: { id: string; name: string; colour: string; figure?: Figure; at: [number, number] | null; note: string }[];
   /** The places kept, and those a link brought. */
   stars: (Saved & { kept: boolean })[];
 }
@@ -96,7 +96,7 @@ export function under(a: Around, x: number, y: number, reach: number): Pin {
       }
     }
   }
-  for (const p of a.people) if (p.at) add(p.at, { what: "person", name: p.name, note: p.note, icon: { shape: "circle", colour: p.colour }, person: p.id });
+  for (const p of a.people) if (p.at) add(p.at, { what: "person", name: p.name, note: p.note, icon: p.figure ? { figure: p.figure, colour: p.colour } : { shape: "circle", colour: p.colour }, person: p.id });
   for (const s of a.stars) add([s.e, s.n], { what: "star", name: nameOf(s), icon: { star: s.kept ? "kept" : "offered" } }, 0.5);
   for (const s of a.spots) {
     const what = s.stone ? "stone" : s.badge === "bank" ? "bank" : "place";

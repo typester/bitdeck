@@ -47,6 +47,12 @@ describe("what lies under a point", () => {
     expect(pin.e).toBeCloseTo(100.2);
   });
 
+  it("has somebody watched by their dot, or by a mark of their own", () => {
+    const one = { id: "1", name: "Edda", colour: "#123456", at: [100, 100] as [number, number], note: "Online" };
+    const icons = under(around({}, { people: [one, { ...one, id: "2", name: "Brannok", figure: ["M4 4h16v16H4z"] }] }), 100, 100, 11).hits.map((h) => h.icon);
+    expect(icons).toEqual([{ shape: "circle", colour: "#123456" }, { figure: ["M4 4h16v16H4z"], colour: "#123456" }]);
+  });
+
   it("is the place itself where there is nothing", () => {
     expect(under(around({}), 150, 100, 11)).toEqual({ e: 105, n: 100, hits: [], more: 0 });
   });
